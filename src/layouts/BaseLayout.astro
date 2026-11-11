@@ -67,6 +67,14 @@ const navItems = [
     <script is:inline>
       (function(){try{var t=localStorage.getItem("theme-palette");if(["original","tokyo-midnight","dracula","blood-moon"].indexOf(t)<0)t="original";document.documentElement.setAttribute("data-theme",t);}catch(e){document.documentElement.setAttribute("data-theme","original");}})();
     </script>
+    {import.meta.env.PROD && (
+      <script
+        is:inline
+        defer
+        src="https://cloud.umami.is/script.js"
+        data-website-id="8204fea3-ac90-43e5-892a-abcbdbc2206f"
+      />
+    )}
     <JsonLd
       name="Steve Jevon Rahardjo"
       jobTitle="Software Engineer"
