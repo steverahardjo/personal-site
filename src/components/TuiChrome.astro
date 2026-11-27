@@ -1,0 +1,532 @@
+---
+/**
+ * TUI look chrome: status bar, help overlay, jump overlay, and the
+ * keyboard-only navigation engine.
+ *
+ * The mouse is deliberately disabled in this look (see tui.css), so every
+ * action here has a key binding. Rendering is unchanged — this only decorates
+ * the existing page and manages a vim-style cursor over its links/buttons.
+ */
+
+export interface Props {
+  /** Display path, e.g. "~/about". */
+  path: string;
+}
+
+const { path } = Astro.props;
+---
+
+<div class="tui-status" data-tui-status aria-hidden="true">
+  <span data-tui-mode>NORMAL</span>
+  <span class="tui-status-path" data-tui-path>{path}</span>
+  <span class="tui-status-count" data-tui-count>0/0</span>
+  <span class="tui-status-hint">j/k move &middot; &#9166; open &middot; ? help</span>
+  <span class="tui-status-mouse">mouse off</span>
+</div>
+
+<div
+  class="tui-overlay"
+  data-tui-help
+  data-open="false"
+  role="dialog"
+  aria-modal="true"
+  aria-labelledby="tui-help-title"
+>
+  <div class="tui-panel">
+    <div class="tui-panel-head">
+      <span id="tui-help-title">keys</span>
+      <span data-tui-close-hint>esc to close</span>
+    </div>
+    <dl class="tui-keys">
+      <dt>j &nbsp;&#8595;</dt><dd>next item</dd>
+      <dt>k &nbsp;&#8593;</dt><dd>previous item</dd>
+      <dt>gg / G</dt><dd>first / last item</dd>
+      <dt>&#9166; &nbsp;o</dt><dd>open focused item</dd>
+      <dt>1&#8211;5</dt><dd>jump to a nav section</dd>
+      <dt>/</dt><dd>filter everything on this page</dd>
+      <dt>p</dt><dd>cycle color palette</dd>
+      <dt>ctrl+d / ctrl+u</dt><dd>half page down / up</dd>
+      <dt>H / L</dt><dd>history back / forward</dd>
+      <dt>q / esc</dt><dd>back, or clear the cursor</dd>
+      <dt>?</dt><dd>toggle this list</dd>
+      <dt>ctrl+`</dt><dd>leave the minimal look</dd>
+    </dl>
+  </div>
+</div>
+
+<div
+  class="tui-overlay"
+  data-tui-filter
+  data-open="false"
+  role="dialog"
+  aria-modal="true"
+  aria-label="Jump to a page or link"
+>
+  <div class="tui-panel">
+    <div class="tui-panel-head">
+      <span>filter</span>
+      <span data-tui-close-hint>&#8593;&#8595; select &middot; &#9166; open &middot; esc</span>
+    </div>
+    <input
+      class="tui-filter-input"
+      data-tui-filter-input
+      type="text"
+      placeholder="type to filter..."
+      autocomplete="off"
+      autocapitalize="off"
+      spellcheck="false"
+      aria-label="Filter links on this page"
+    />
+    <ul class="tui-results" data-tui-results></ul>
+  </div>
+</div>
+
+<script>
+  import { STORAGE_PALETTE, STORAGE_UI, THEMES } from "../lib/appearance";
+
+  const html = document.documentElement;
+  const LAYOUT_KEYS = "123456789";
+
+  const isTui = (): boolean => html.getAttribute("data-ui") === "tui";
+
+  /* ---------------------------------------------------------------- mode */
+
+  function setUiMode(mode: "default" | "tui", persist = true) {
+    html.setAttribute("data-ui", mode);
+    document.querySelectorAll<HTMLElement>("[data-ui-toggle]").forEach((button) => {
+      button.setAttribute("aria-pressed", mode === "tui" ? "true" : "false");
+    });
+    if (persist) {
+      try {
+        localStorage.setItem(STORAGE_UI, mode);
+      } catch {
+        /* private mode */
+      }
+    }
+    if (mode === "tui") refreshItems();
+    else closeOverlay();
+    document.dispatchEvent(new CustomEvent("ui-change", { detail: mode }));
+  }
+
+  function toggleUiMode() {
+    setUiMode(isTui() ? "default" : "tui");
+  }
+
+  document.querySelectorAll<HTMLElement>("[data-ui-toggle]").forEach((button) => {
+    button.addEventListener("click", (event) => {
+      event.preventDefault();
+      toggleUiMode();
+    });
+  });
+
+  /* --------------------------------------------------------------- items */
+  /* The cursor is real DOM focus, so screen readers follow it and Enter
+     keeps its native behaviour. Items are the page's links and buttons. */
+
+  let items: HTMLElement[] = [];
+
+  function refreshItems() {
+    // Content first, then chrome: the cursor should land on the page body,
+    // not on the nav, when you start pressing j.
+    const groups = [
+      "main a[href], main button",
+      "header a[href], header button",
+      "footer a[href]",
+    ];
+    items = groups.flatMap((selector) =>
+      Array.from(document.querySelectorAll<HTMLElement>(selector)).filter((el) => {
+        if (el.closest(".tui-overlay")) return false;
+        if (el.hasAttribute("disabled") || el.getAttribute("aria-hidden") === "true") return false;
+        const style = getComputedStyle(el);
+        if (style.display === "none" || style.visibility === "hidden") return false;
+        const rect = el.getBoundingClientRect();
+        return rect.width > 0 && rect.height > 0;
+      }),
+    );
+    syncStatus();
+  }
+
+  function currentIndex(): number {
+    const active = document.activeElement as HTMLElement | null;
+    return active ? items.indexOf(active) : -1;
+  }
+
+  function focusAt(index: number) {
+    const el = items[Math.max(0, Math.min(items.length - 1, index))];
+    if (!el) return;
+    el.focus({ preventScroll: true });
+    el.scrollIntoView({ block: "center", inline: "nearest", behavior: "auto" });
+    syncStatus();
+  }
+
+  function move(delta: number) {
+    if (!items.length) return;
+    const from = currentIndex();
+    if (from < 0) {
+      focusAt(delta > 0 ? 0 : items.length - 1);
+      return;
+    }
+    focusAt(from + delta);
+  }
+
+  function activate() {
+    const active = document.activeElement as HTMLElement | null;
+    if (active && items.includes(active)) active.click();
+  }
+
+  /* -------------------------------------------------------------- status */
+
+  const modeEl = document.querySelector<HTMLElement>("[data-tui-mode]");
+  const countEl = document.querySelector<HTMLElement>("[data-tui-count]");
+
+  function syncStatus() {
+    if (!countEl) return;
+    const index = currentIndex();
+    countEl.textContent = `${index < 0 ? "-" : index + 1}/${items.length}`;
+  }
+
+  function setModeLabel(label: string) {
+    if (modeEl) modeEl.textContent = label;
+  }
+
+  /* -------------------------------------------------------------- palette */
+
+  function cyclePalette() {
+    const order = THEMES.map((theme) => theme.id) as readonly string[];
+    const current = html.getAttribute("data-theme") ?? "";
+    const next = order[(Math.max(0, order.indexOf(current)) + 1) % order.length];
+    html.setAttribute("data-theme", next);
+    try {
+      localStorage.setItem(STORAGE_PALETTE, next);
+    } catch {
+      /* private mode */
+    }
+    document.dispatchEvent(new CustomEvent("palette-change", { detail: next }));
+  }
+
+  /* ------------------------------------------------------------ overlays */
+
+  type OverlayName = "help" | "filter" | null;
+
+  const helpOverlay = document.querySelector<HTMLElement>("[data-tui-help]");
+  const filterOverlay = document.querySelector<HTMLElement>("[data-tui-filter]");
+  const filterInput = document.querySelector<HTMLInputElement>("[data-tui-filter-input]");
+  const resultsEl = document.querySelector<HTMLElement>("[data-tui-results]");
+
+  let openOverlayName: OverlayName = null;
+  let restoreFocus: HTMLElement | null = null;
+
+  function showOverlay(name: Exclude<OverlayName, null>) {
+    const el = name === "help" ? helpOverlay : filterOverlay;
+    if (!el) return;
+    restoreFocus = document.activeElement as HTMLElement | null;
+    closeOverlay(false);
+    openOverlayName = name;
+    el.dataset.open = "true";
+    setModeLabel(name === "help" ? "HELP" : "FILTER");
+  }
+
+  function closeOverlay(clearMode = true) {
+    [helpOverlay, filterOverlay].forEach((el) => {
+      if (el) el.dataset.open = "false";
+    });
+    openOverlayName = null;
+    if (clearMode) setModeLabel("NORMAL");
+    if (restoreFocus && restoreFocus.isConnected) {
+      restoreFocus.focus({ preventScroll: true });
+      restoreFocus = null;
+    }
+  }
+
+  function openHelp() {
+    if (openOverlayName === "help") return closeOverlay();
+    showOverlay("help");
+  }
+
+  /* ---- jump / filter ---------------------------------------------------- */
+
+  interface Entry {
+    label: string;
+    href: string;
+  }
+
+  let entries: Entry[] = [];
+  let selected = 0;
+  let filtered: Entry[] = [];
+
+  function collectEntries(): Entry[] {
+    const seen = new Set<string>();
+    const out: Entry[] = [];
+    document.querySelectorAll<HTMLAnchorElement>("a[href]").forEach((anchor) => {
+      if (anchor.closest(".tui-overlay")) return;
+      if (anchor.hasAttribute("aria-hidden")) return;
+      const href = anchor.href;
+      if (!href || seen.has(href) || href.startsWith("mailto:")) return;
+      const heading = anchor.querySelector("h1, h2, h3, h4");
+      const raw = (heading?.textContent ?? anchor.textContent ?? "").replace(/\s+/g, " ").trim();
+      if (!raw) return;
+      seen.add(href);
+      out.push({ label: raw, href });
+    });
+    return out;
+  }
+
+  function shortHref(href: string): string {
+    try {
+      const url = new URL(href);
+      return url.origin === location.origin ? url.pathname : url.host + url.pathname;
+    } catch {
+      return href;
+    }
+  }
+
+  function renderResults() {
+    if (!resultsEl) return;
+    const query = (filterInput?.value ?? "").trim().toLowerCase();
+    filtered = query
+      ? entries.filter(
+          (entry) =>
+            entry.label.toLowerCase().includes(query) || entry.href.toLowerCase().includes(query),
+        )
+      : entries;
+    selected = Math.min(selected, Math.max(0, filtered.length - 1));
+
+    resultsEl.replaceChildren(
+      ...filtered.slice(0, 200).map((entry, index) => {
+        const li = document.createElement("li");
+        li.className = "tui-result";
+        li.dataset.selected = index === selected ? "true" : "false";
+
+        const label = document.createElement("span");
+        label.textContent = entry.label;
+
+        const href = document.createElement("span");
+        href.className = "tui-result-href";
+        href.textContent = shortHref(entry.href);
+
+        li.append(label, href);
+        return li;
+      }),
+    );
+
+    if (openOverlayName === "filter") {
+      countEl && (countEl.textContent = `${filtered.length ? selected + 1 : 0}/${filtered.length}`);
+    }
+  }
+
+  function openFilter() {
+    showOverlay("filter");
+    entries = collectEntries();
+    selected = 0;
+    if (filterInput) {
+      filterInput.value = "";
+      filterInput.focus();
+    }
+    renderResults();
+  }
+
+  function goToSelected() {
+    const entry = filtered[selected];
+    if (entry) location.assign(entry.href);
+  }
+
+  function moveSelection(delta: number) {
+    if (!filtered.length) return;
+    selected = (selected + delta + filtered.length) % filtered.length;
+    renderResults();
+    const row = resultsEl?.querySelector<HTMLElement>(
+      `[data-selected="true"]`,
+    );
+    row?.scrollIntoView({ block: "nearest" });
+  }
+
+  filterInput?.addEventListener("input", () => {
+    selected = 0;
+    renderResults();
+  });
+
+  /* ------------------------------------------------------------ keyboard */
+
+  let lastG = 0;
+
+  function onKeyDown(event: KeyboardEvent) {
+    // The escape hatch works in both looks.
+    if (event.ctrlKey && (event.code === "Backquote" || event.key === "`" || event.key === "~")) {
+      event.preventDefault();
+      toggleUiMode();
+      return;
+    }
+
+    if (!isTui()) return;
+
+    /* ---- overlay: help (static) ---- */
+    if (openOverlayName === "help") {
+      if (["Escape", "?", "q", "Q"].includes(event.key)) {
+        event.preventDefault();
+        closeOverlay();
+      }
+      return;
+    }
+
+    /* ---- overlay: filter (has a real input) ---- */
+    if (openOverlayName === "filter") {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        closeOverlay();
+        return;
+      }
+      if (event.key === "Enter") {
+        event.preventDefault();
+        goToSelected();
+        return;
+      }
+      if (event.key === "ArrowDown" || (event.ctrlKey && event.key === "n")) {
+        event.preventDefault();
+        moveSelection(1);
+        return;
+      }
+      if (event.key === "ArrowUp" || (event.ctrlKey && event.key === "p")) {
+        event.preventDefault();
+        moveSelection(-1);
+        return;
+      }
+      return;
+    }
+
+    const target = event.target as HTMLElement | null;
+    const typing =
+      !!target &&
+      (target.tagName === "INPUT" ||
+        target.tagName === "TEXTAREA" ||
+        target.tagName === "SELECT" ||
+        target.isContentEditable);
+    if (typing) return;
+
+    // Leave browser/OS shortcuts (ctrl+l, cmd+r, alt+...) alone.
+    if (event.metaKey || event.altKey) return;
+
+    if (event.ctrlKey) {
+      if (event.key === "d") {
+        event.preventDefault();
+        window.scrollBy({ top: window.innerHeight / 2, behavior: "auto" });
+      } else if (event.key === "u") {
+        event.preventDefault();
+        window.scrollBy({ top: -window.innerHeight / 2, behavior: "auto" });
+      }
+      return;
+    }
+
+    switch (event.key) {
+      case "j":
+      case "ArrowDown":
+        event.preventDefault();
+        move(1);
+        return;
+      case "k":
+      case "ArrowUp":
+        event.preventDefault();
+        move(-1);
+        return;
+      case "g": {
+        const now = Date.now();
+        if (now - lastG < 600) {
+          event.preventDefault();
+          focusAt(0);
+          lastG = 0;
+        } else {
+          lastG = now;
+        }
+        return;
+      }
+      case "G":
+        event.preventDefault();
+        focusAt(items.length - 1);
+        return;
+      case "o":
+        event.preventDefault();
+        activate();
+        return;
+      case "Enter":
+        if (currentIndex() < 0) {
+          event.preventDefault();
+          focusAt(0);
+        }
+        return;
+      case "H":
+        event.preventDefault();
+        history.back();
+        return;
+      case "L":
+        event.preventDefault();
+        history.forward();
+        return;
+      case "q":
+        event.preventDefault();
+        history.back();
+        return;
+      case "Escape":
+        event.preventDefault();
+        if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+        syncStatus();
+        return;
+      case "?":
+        event.preventDefault();
+        openHelp();
+        return;
+      case "/":
+        event.preventDefault();
+        openFilter();
+        return;
+      case "p":
+        event.preventDefault();
+        cyclePalette();
+        return;
+      default:
+        break;
+    }
+
+    if (event.key.length === 1 && LAYOUT_KEYS.includes(event.key)) {
+      const navTarget = document.querySelector<HTMLElement>(`[data-tui-key="${event.key}"]`);
+      if (navTarget) {
+        event.preventDefault();
+        navTarget.click();
+      }
+    }
+  }
+
+  document.addEventListener("keydown", onKeyDown);
+
+  /* Mouse is off in this look; swallow stray clicks so nothing navigates. */
+  document.addEventListener(
+    "click",
+    (event) => {
+      if (!isTui()) return;
+      if (!window.matchMedia("(hover: hover) and (pointer: fine)").matches) return;
+      const target = event.target as HTMLElement | null;
+      if (target?.closest(".tui-overlay")) return;
+      event.preventDefault();
+      event.stopPropagation();
+    },
+    true,
+  );
+
+  /* ------------------------------------------------------------- lifecycle */
+
+  document.addEventListener("focusin", (event) => {
+    if (!isTui()) return;
+    if ((event.target as HTMLElement)?.closest(".tui-overlay")) return;
+    syncStatus();
+  });
+
+  window.addEventListener("load", () => {
+    if (isTui()) refreshItems();
+  });
+
+  if (isTui()) refreshItems();
+  else syncStatus();
+
+  document.querySelectorAll<HTMLElement>("[data-ui-toggle]").forEach((button) => {
+    button.setAttribute("aria-pressed", isTui() ? "true" : "false");
+  });
+</script>

@@ -1,0 +1,682 @@
+/* ============================================================================
+   TUI LOOK — terminal skin, activated by [data-ui="tui"] on <html>
+   ----------------------------------------------------------------------------
+   This file is unlayered CSS, so it wins over every layered Tailwind utility
+   without needing !important. It only restyles the existing markup — no page
+   ships different HTML for this look. Companion behaviour (keyboard cursor,
+   status bar, overlays) lives in src/components/TuiChrome.astro.
+   ========================================================================== */
+
+[data-ui="tui"] {
+  --tui-mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --tui-fs: 0.8125rem;
+  --tui-lh: 1.55;
+  --tui-gutter: 0.75rem;
+  --tui-inverse: var(--accent);
+  --tui-inverse-fg: var(--accent-foreground);
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}
+
+/* ---- flat geometry: no serifs, no radii, no shadows, no glow ------------- */
+
+[data-ui="tui"] *,
+[data-ui="tui"] *::before,
+[data-ui="tui"] *::after {
+  font-family: var(--tui-mono);
+  border-radius: 0;
+  box-shadow: none;
+  text-shadow: none;
+  letter-spacing: 0;
+}
+
+[data-ui="tui"] .blur-3xl,
+[data-ui="tui"] .blur-2xl,
+[data-ui="tui"] .rotate-45,
+[data-ui="tui"] [style*="radial-gradient"] {
+  display: none;
+}
+
+/* ---- the window ---------------------------------------------------------- */
+
+[data-ui="tui"] body {
+  background: var(--bg);
+  color: var(--text);
+  font-size: var(--tui-fs);
+  line-height: var(--tui-lh);
+  padding: var(--tui-gutter);
+  cursor: none !important;
+}
+
+[data-ui="tui"] a,
+[data-ui="tui"] button,
+[data-ui="tui"] input,
+[data-ui="tui"] [role="button"] {
+  cursor: none !important;
+}
+
+[data-ui="tui"] .site-shell {
+  display: flex;
+  flex-direction: column;
+  max-width: 78rem;
+  margin-inline: auto;
+  min-height: calc(100dvh - (var(--tui-gutter) * 2));
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+
+/* ---- title bar ----------------------------------------------------------- */
+
+.tui-titlebar {
+  display: none;
+}
+
+[data-ui="tui"] .tui-titlebar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  position: sticky;
+  top: 0;
+  z-index: 45;
+  padding: 0.35rem var(--tui-gutter);
+  background: var(--surface-low);
+  border-bottom: 1px solid var(--border);
+  font-size: 0.6875rem;
+  color: var(--muted-foreground);
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+[data-ui="tui"] .tui-title-host {
+  color: var(--text);
+  font-weight: 700;
+  text-transform: lowercase;
+}
+
+[data-ui="tui"] .tui-title-sep {
+  color: var(--border);
+}
+
+[data-ui="tui"] .tui-title-path {
+  color: var(--accent);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+[data-ui="tui"] .tui-title-badge {
+  margin-left: auto;
+  padding: 0 0.35rem;
+  border: 1px solid var(--accent);
+  color: var(--accent);
+  font-size: 0.625rem;
+  text-transform: uppercase;
+  flex: none;
+}
+
+/* ---- header becomes a tab strip ------------------------------------------ */
+
+/* scoped to the site chrome: blog articles have their own <header> */
+[data-ui="tui"] .site-shell > header {
+  position: static;
+  background: var(--surface-low);
+  border-bottom: 1px solid var(--border);
+}
+
+[data-ui="tui"] .site-shell > header > div {
+  padding: 0.3rem var(--tui-gutter);
+}
+
+[data-ui="tui"] .site-shell > header > div > div {
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.15rem 0.5rem;
+}
+
+/* the title bar already names the host; drop the duplicate home link */
+[data-ui="tui"] .site-shell > header .tui-host {
+  display: none;
+}
+
+[data-ui="tui"] .site-shell > header [data-tui-key],
+[data-ui="tui"] .site-shell > header [data-ui-toggle] {
+  padding: 0 0.4rem;
+  border: 0;
+  background: transparent;
+  font-size: 0.6875rem;
+  color: var(--muted-foreground);
+  text-transform: lowercase;
+  margin-left: 0;
+  transition: none;
+}
+
+[data-ui="tui"] .site-shell > header [data-tui-key]::before {
+  content: "[" attr(data-tui-key) "]";
+  color: var(--muted-foreground);
+  opacity: 0.55;
+  margin-right: 0.3rem;
+}
+
+[data-ui="tui"] .site-shell > header [data-tui-key][aria-current="page"] {
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+
+[data-ui="tui"] .site-shell > header [data-tui-key][aria-current="page"]::before {
+  color: inherit;
+  opacity: 0.75;
+}
+
+/* the nav rules above outrank the generic cursor rule, so restate it here */
+[data-ui="tui"] .site-shell > header [data-tui-key]:focus,
+[data-ui="tui"] .site-shell > header [data-ui-toggle]:focus {
+  background: var(--tui-inverse);
+  color: var(--tui-inverse-fg);
+  outline: 1px solid currentColor;
+  outline-offset: 2px;
+}
+
+[data-ui-toggle] .ui-on {
+  display: none;
+}
+
+[data-ui="tui"] [data-ui-toggle] .ui-off {
+  display: none;
+}
+
+[data-ui="tui"] [data-ui-toggle] .ui-on {
+  display: inline;
+}
+
+[data-ui="tui"] [data-ui-toggle] {
+  margin-left: 0.5rem;
+  border: 1px solid var(--border);
+}
+
+[data-ui="tui"] [data-ui-toggle]::before {
+  content: none;
+}
+
+/* ---- content area -------------------------------------------------------- */
+
+[data-ui="tui"] main {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  padding: var(--tui-gutter);
+  border: 0;
+  background: transparent;
+}
+
+[data-ui="tui"] h1 {
+  font-size: 1rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  margin-bottom: 0.25rem;
+}
+
+[data-ui="tui"] h2 {
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+[data-ui="tui"] h3 {
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+
+[data-ui="tui"] h4 {
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+
+[data-ui="tui"] p,
+[data-ui="tui"] li,
+[data-ui="tui"] dd,
+[data-ui="tui"] dt,
+[data-ui="tui"] time,
+[data-ui="tui"] blockquote {
+  font-size: var(--tui-fs);
+  line-height: var(--tui-lh);
+}
+
+[data-ui="tui"] section {
+  margin-bottom: 1.75rem;
+}
+
+[data-ui="tui"] section:last-child {
+  margin-bottom: 0;
+}
+
+[data-ui="tui"] .eyebrow {
+  font-size: 0.6875rem;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+
+[data-ui="tui"] .eyebrow::before {
+  content: "# ";
+  color: var(--accent);
+}
+
+[data-ui="tui"] main a {
+  color: var(--accent);
+  text-decoration: none;
+}
+
+[data-ui="tui"] main a:hover {
+  text-decoration: underline;
+}
+
+[data-ui="tui"] main > h1 {
+  margin-bottom: 0.2rem;
+}
+
+[data-ui="tui"] main > p {
+  margin-bottom: 1rem;
+}
+
+/* dense list rows read like a real pager buffer, not a blog */
+[data-ui="tui"] main ol > li > a,
+[data-ui="tui"] main ol > li > div {
+  padding-block: 0.6rem;
+}
+
+[data-ui="tui"] main ol > li > a > h3,
+[data-ui="tui"] main ol > li > div > h3 {
+  margin-bottom: 0.1rem;
+}
+
+/* tables-as-lists keep their hairlines, which read as terminal box rules */
+[data-ui="tui"] ol,
+[data-ui="tui"] ul {
+  margin-bottom: 1.5rem;
+}
+
+[data-ui="tui"] ol:last-child,
+[data-ui="tui"] ul:last-child {
+  margin-bottom: 0;
+}
+
+/* ---- prose (blog body) --------------------------------------------------- */
+
+[data-ui="tui"] .prose-custom {
+  font-size: var(--tui-fs);
+}
+
+[data-ui="tui"] .prose-custom h2 {
+  font-size: 0.875rem;
+  margin-top: 2rem;
+  margin-bottom: 0.5rem;
+}
+
+[data-ui="tui"] .prose-custom h2::before {
+  content: "## ";
+  color: var(--border);
+}
+
+[data-ui="tui"] .prose-custom h3 {
+  font-size: 0.8125rem;
+  margin-top: 1.5rem;
+  margin-bottom: 0.35rem;
+}
+
+[data-ui="tui"] .prose-custom h3::before {
+  content: "### ";
+  color: var(--border);
+}
+
+[data-ui="tui"] .prose-custom p,
+[data-ui="tui"] .prose-custom li {
+  margin-bottom: 0.85rem;
+}
+
+[data-ui="tui"] .prose-custom blockquote {
+  border-left: 2px solid var(--accent);
+  padding-left: 0.75rem;
+  margin: 1rem 0;
+  color: var(--muted-foreground);
+}
+
+[data-ui="tui"] .prose-custom a:focus {
+  background: var(--surface-low);
+  color: var(--accent);
+}
+
+[data-ui="tui"] .prose-custom code {
+  background: var(--surface-low);
+  padding: 0 0.25rem;
+}
+
+[data-ui="tui"] .prose-custom pre {
+  border: 1px solid var(--border);
+  border-left: 2px solid var(--accent);
+  padding: 0.75rem;
+  margin-bottom: 1rem;
+  font-size: 0.75rem;
+  overflow-x: auto;
+}
+
+[data-ui="tui"] .prose-custom table {
+  font-size: 0.75rem;
+}
+
+[data-ui="tui"] .prose-custom th,
+[data-ui="tui"] .prose-custom td {
+  border: 1px solid var(--border);
+  padding: 0.25rem 0.5rem;
+}
+
+[data-ui="tui"] .prose-custom hr {
+  border: 0;
+  border-top: 1px dashed var(--border);
+}
+
+/* ---- footer -------------------------------------------------------------- */
+
+[data-ui="tui"] .site-shell > footer {
+  border-top: 1px solid var(--border);
+  background: var(--surface-low);
+}
+
+[data-ui="tui"] .site-shell > footer > div {
+  padding: 0.5rem var(--tui-gutter);
+}
+
+[data-ui="tui"] .site-shell > footer p {
+  font-size: 0.6875rem;
+}
+
+[data-ui="tui"] .site-shell > footer svg {
+  width: 0.85rem;
+  height: 0.85rem;
+}
+
+/* ---- GitHub calendar: keep the square heatmap, drop the card ------------ */
+
+[data-ui="tui"] [data-gh-calendar] {
+  background: transparent;
+  padding: 0.75rem 0;
+  border-width: 1px 0 0;
+  border-color: var(--border);
+}
+
+[data-ui="tui"] [data-gh-calendar] svg rect {
+  rx: 0;
+}
+
+[data-ui="tui"] [data-gh-calendar] .gh-cal__legend {
+  font-size: 0.625rem;
+  color: var(--muted-foreground);
+}
+
+/* ---- hide mouse-only affordances ---------------------------------------- */
+
+[data-ui="tui"] [data-theme-picker],
+[data-ui="tui"] [data-copy-btn] {
+  display: none;
+}
+
+/* ---- the keyboard cursor ------------------------------------------------- */
+
+[data-ui="tui"] a,
+[data-ui="tui"] button {
+  scroll-margin: 4rem 0 3.5rem;
+}
+
+[data-ui="tui"] a:focus,
+[data-ui="tui"] button:focus,
+[data-ui="tui"] [data-tui-cursor] {
+  outline: none;
+  background: var(--tui-inverse);
+  color: var(--tui-inverse-fg);
+}
+
+/* whatever sits inside the focused row inverts with it (tags, arrows, meta) */
+[data-ui="tui"] a:focus *,
+[data-ui="tui"] button:focus * {
+  color: inherit;
+  border-color: color-mix(in srgb, currentColor 45%, transparent);
+}
+
+[data-ui="tui"] a:focus::before,
+[data-ui="tui"] button:focus::before {
+  color: inherit;
+}
+
+[data-ui="tui"] .prose-custom a:focus {
+  background: var(--surface-low);
+  color: var(--accent);
+}
+
+/* ---- shell prompt terminator -------------------------------------------- */
+
+.tui-prompt {
+  display: none;
+}
+
+[data-ui="tui"] .tui-prompt {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 2rem 0 0;
+  margin-top: auto;
+  padding-top: 0.6rem;
+  border-top: 1px dashed var(--border);
+  font-size: 0.75rem;
+  color: var(--muted-foreground);
+}
+
+[data-ui="tui"] .tui-prompt-path {
+  color: var(--accent);
+}
+
+[data-ui="tui"] .tui-caret {
+  display: inline-block;
+  width: 0.5em;
+  height: 1em;
+  background: var(--accent);
+  animation: tui-blink 1.1s steps(1, end) infinite;
+}
+
+@keyframes tui-blink {
+  50% {
+    opacity: 0;
+  }
+}
+
+/* ---- status bar ---------------------------------------------------------- */
+
+.tui-status {
+  display: none;
+}
+
+[data-ui="tui"] .tui-status {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  position: sticky;
+  bottom: 0;
+  z-index: 45;
+  padding: 0.3rem 0.5rem;
+  background: var(--surface-low);
+  border-top: 1px solid var(--border);
+  font-size: 0.6875rem;
+  color: var(--muted-foreground);
+  white-space: nowrap;
+  overflow-x: auto;
+}
+
+[data-ui="tui"] [data-tui-mode] {
+  padding: 0 0.4rem;
+  background: var(--accent);
+  color: var(--accent-foreground);
+  font-weight: 700;
+  flex: none;
+}
+
+[data-ui="tui"] .tui-status-path {
+  color: var(--text);
+  flex: none;
+}
+
+[data-ui="tui"] .tui-status-count {
+  color: var(--accent);
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+[data-ui="tui"] .tui-status-hint {
+  margin-left: auto;
+  flex: none;
+}
+
+[data-ui="tui"] .tui-status-mouse {
+  color: var(--border);
+  flex: none;
+}
+
+/* ---- overlays (help / jump) --------------------------------------------- */
+
+.tui-overlay {
+  display: none;
+}
+
+[data-ui="tui"] .tui-overlay[data-open="true"] {
+  display: flex;
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  background: color-mix(in srgb, var(--bg) 85%, transparent);
+}
+
+[data-ui="tui"] .tui-panel {
+  width: min(36rem, 100%);
+  max-height: min(80dvh, 42rem);
+  overflow: auto;
+  border: 1px solid var(--accent);
+  background: var(--surface);
+}
+
+[data-ui="tui"] .tui-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.3rem 0.6rem;
+  background: var(--surface-low);
+  border-bottom: 1px solid var(--border);
+  font-size: 0.6875rem;
+  text-transform: uppercase;
+  color: var(--text);
+}
+
+[data-ui="tui"] .tui-panel-head span[data-tui-close-hint] {
+  color: var(--muted-foreground);
+  text-transform: none;
+}
+
+[data-ui="tui"] .tui-keys {
+  display: grid;
+  grid-template-columns: 9.5rem 1fr;
+  gap: 0.1rem 0.9rem;
+  margin: 0;
+  padding: 0.6rem;
+  font-size: 0.75rem;
+}
+
+[data-ui="tui"] .tui-keys dt {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+[data-ui="tui"] .tui-keys dd {
+  margin: 0;
+  color: var(--muted-foreground);
+}
+
+[data-ui="tui"] .tui-filter-input {
+  width: 100%;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  background: transparent;
+  color: var(--text);
+  padding: 0.4rem 0.6rem;
+  font-size: 0.75rem;
+}
+
+[data-ui="tui"] .tui-filter-input::placeholder {
+  color: var(--border);
+}
+
+[data-ui="tui"] .tui-filter-input:focus {
+  outline: none;
+}
+
+[data-ui="tui"] .tui-results {
+  margin: 0;
+  padding: 0.35rem 0;
+  list-style: none;
+  max-height: 22rem;
+  overflow-y: auto;
+}
+
+[data-ui="tui"] .tui-result {
+  display: flex;
+  gap: 0.6rem;
+  padding: 0.1rem 0.6rem;
+  font-size: 0.75rem;
+  color: var(--text);
+}
+
+[data-ui="tui"] .tui-result[data-selected="true"] {
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+
+[data-ui="tui"] .tui-result-href {
+  margin-left: auto;
+  color: var(--border);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+[data-ui="tui"] .tui-result[data-selected="true"] .tui-result-href {
+  color: inherit;
+}
+
+/* ---- mouse is disabled in this look ------------------------------------- */
+
+@media (hover: hover) and (pointer: fine) {
+  [data-ui="tui"] main a,
+  [data-ui="tui"] main button,
+  [data-ui="tui"] header a,
+  [data-ui="tui"] header button,
+  [data-ui="tui"] footer a {
+    pointer-events: none;
+  }
+}
+
+/* ---- small screens ------------------------------------------------------ */
+
+@media (max-width: 640px) {
+  [data-ui="tui"] {
+    --tui-gutter: 0.5rem;
+  }
+
+  [data-ui="tui"] body {
+    padding: 0;
+  }
+
+  [data-ui="tui"] .site-shell {
+    border-width: 0;
+    min-height: 100dvh;
+  }
+
+  [data-ui="tui"] .tui-status-hint,
+  [data-ui="tui"] .tui-status-mouse {
+    display: none;
+  }
+}

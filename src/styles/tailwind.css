@@ -6,6 +6,7 @@
 @import "./themes/tokyo-midnight.css";
 @import "./themes/dracula.css";
 @import "./themes/blood-moon.css";
+@import "./tui.css";
 
 @theme inline {
   --font-sans: "Libre Baskerville Variable", "Libre Baskerville", "Times New Roman", ui-serif, Georgia, serif;

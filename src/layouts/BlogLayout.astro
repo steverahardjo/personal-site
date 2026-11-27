@@ -108,6 +108,7 @@ const postJsonLd = {
     }
 
     const btn = document.createElement("button");
+    btn.dataset.copyBtn = "";
     btn.className = "absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity duration-200 text-[11px] font-mono font-medium px-2 py-1 rounded border border-[var(--border)] bg-[var(--surface)] text-[var(--muted-foreground)] hover:text-[var(--accent)] cursor-pointer";
     btn.textContent = "copy";
     btn.setAttribute("aria-label", "Copy code");
