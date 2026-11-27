@@ -1,5 +1,6 @@
 ---
 import BaseLayout from "../layouts/BaseLayout.astro";
+import { profile, stack } from "../lib/site";
 ---
 
 <BaseLayout title="About | Steve Jevon Rahardjo" description="CS graduate from Monash University Malaysia." page="about">
@@ -7,29 +8,24 @@ import BaseLayout from "../layouts/BaseLayout.astro";
 
   <section class="mb-16 max-w-3xl">
     <p class="text-sm md:text-base leading-relaxed text-[var(--muted-foreground)] mb-5">CS graduate from <strong class="text-[var(--text)]">Monash University Malaysia</strong>, focused on backend systems and AI-centric development. I build side projects around network programming, database optimization, and practical LLM applications.</p>
-    <p class="text-sm md:text-base leading-relaxed text-[var(--muted-foreground)]">Goal: ship scalable products with clean engineering.</p>
+    <p class="text-sm md:text-base leading-relaxed text-[var(--muted-foreground)]">Goal: {profile.goal}</p>
   </section>
 
   <section class="mb-16">
     <h3 class="eyebrow mb-5">Skills</h3>
     <div class="flex flex-wrap gap-1.5 mb-5" role="tablist" aria-label="Skills">
-      {[["languages","Languages"],["aiml","AI/ML"],["data-tools","Data Tools"],["dev-tools","Dev Tools"]].map(([id,label],i) => (
-        <button type="button" role="tab" id={`tab-${id}`} aria-selected={i===0?"true":"false"} aria-controls={`panel-${id}`} tabindex={i===0?0:-1} data-target={id}
+      {stack.map((group, i) => (
+        <button type="button" role="tab" id={`tab-${group.id}`} aria-selected={i===0?"true":"false"} aria-controls={`panel-${group.id}`} tabindex={i===0?0:-1} data-target={group.id}
           class="tab-btn text-xs font-medium px-3 py-1.5 border border-[var(--border)] bg-transparent text-[var(--muted-foreground)] cursor-pointer transition-colors duration-150 hover:border-[var(--accent)]/50 hover:text-[var(--text)] data-[active=true]:bg-[var(--accent)] data-[active=true]:text-white data-[active=true]:border-[var(--accent)]"
-        >{label}</button>
+        >{group.label}</button>
       ))}
     </div>
     <div class="skill-panels">
-      {[
-        ["languages","Core languages",["Python","Java","Go","SQL","R","TypeScript"]],
-        ["aiml","ML & retrieval",["LLMs","RAG","Google ADK","Hugging Face","Scikit-Learn","XGBoost"]],
-        ["data-tools","Streaming & analytics",["PySpark","Kafka","MongoDB","QdrantDB","Pandas","Matplotlib"]],
-        ["dev-tools","Build & delivery",["Git","Docker","GitHub Actions","Flask","BeautifulSoup"]],
-      ].map(([id,sub,words],i) => (
-        <div class="skill-panel border-t border-[var(--border)] pt-5" role="tabpanel" id={`panel-${id}`} aria-labelledby={`tab-${id}`} data-panel={id as string} hidden={i!==0}>
-          <p class="font-mono text-xs text-[var(--muted-foreground)] mb-4">{sub as string}</p>
+      {stack.map((group, i) => (
+        <div class="skill-panel border-t border-[var(--border)] pt-5" role="tabpanel" id={`panel-${group.id}`} aria-labelledby={`tab-${group.id}`} data-panel={group.id} hidden={i!==0}>
+          <p class="font-mono text-xs text-[var(--muted-foreground)] mb-4">{group.summary}</p>
           <div class="flex flex-wrap gap-2">
-            {(words as string[]).map(w => (
+            {group.items.map(w => (
               <span class="font-mono text-xs px-3 py-1.5 border border-[var(--border)] text-[var(--text)]">{w}</span>
             ))}
           </div>

@@ -58,14 +58,36 @@ restyles the existing DOM, and `src/components/TuiChrome.astro` adds the status
 bar, overlays and the keyboard cursor.
 
 Switch looks with <kbd>Ctrl</kbd>+<kbd>`</kbd> or the `minimal` chip in the
-header. The terminal look is keyboard-only (the pointer is hidden and disabled
-on fine-pointer devices), so it ships its own bindings:
+header. The minimal look starts bare: the page, a pinned prompt, and nothing
+else. The title bar, nav, footer and status line are one keystroke away
+(<kbd>t</kbd>) or one command (`chrome`). Project and writing pages render as
+man pages — header/footer rules, `NAME`/`FEATURES`/`USAGE` sections — while the
+default look keeps its editorial cards.
+
+The terminal look is keyboard-only (the pointer is hidden and disabled on
+fine-pointer devices), so it ships its own bindings:
 
 ```
 j / k        next / previous item        gg / G   first / last item
 Enter / o    open the focused item       1-5      jump to a nav section
 /            filter every link on page   p        cycle the palette
 Ctrl+d / u   half page down / up         H / L    history back / forward
+:            focus the prompt            t        show / hide the site chrome
 ?            key list                    q / esc  back, or clear the cursor
 Ctrl+`       leave the minimal look
 ```
+
+The prompt at the bottom is a real shell. `help` lists the commands:
+
+```
+ls                     links on this page, numbered
+cd <page>              home · about · projects · writing · resume (cd .. goes back)
+open <n|name>          follow a link number, a project, or a post
+whoami · date · contact
+projects · writing · stack
+theme · chrome · keys · clear · exit
+```
+
+`src/lib/site.ts` holds the profile, stack, project and nav data the pages and
+the shell both read. `src/components/ManPage.astro` adds the man-page frame;
+its content comes from `data-man-label` attributes on the page body.

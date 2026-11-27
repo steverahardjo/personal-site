@@ -1,0 +1,42 @@
+---
+/**
+ * Man-page frame for document pages (projects, writing).
+ *
+ * Default look: inert wrapper, no visible change.
+ * TUI look: renders the classic header/footer rules around the body, e.g.
+ *
+ *   GITAEGIS(1)              General Commands Manual              GITAEGIS(1)
+ *   ...
+ *   sjrah.net                                            GITAEGIS(1)
+ *
+ * Section labels (NAME, SYNOPSIS, ...) live on the body markup as
+ * `data-man-label`; tui.css renders them in place of the visible heading.
+ */
+
+export interface Props {
+  /** Page name, shown upper-cased as NAME(section). */
+  name: string;
+  /** Man section: 1 for projects, 7 for writing. */
+  section?: string;
+  category?: string;
+  /** Center footer cell, usually a date. */
+  updated?: string;
+}
+
+const { name, section = "1", category = "General Commands Manual", updated = "" } = Astro.props;
+const label = `${name.toUpperCase()}(${section})`;
+---
+
+<div class="man-page">
+  <div class="man-rule man-head" aria-hidden="true">
+    <span>{label}</span>
+    <span>{category}</span>
+    <span>{label}</span>
+  </div>
+  <slot />
+  <div class="man-rule man-foot" aria-hidden="true">
+    <span>sjrah.net</span>
+    <span>{updated}</span>
+    <span>{label}</span>
+  </div>
+</div>

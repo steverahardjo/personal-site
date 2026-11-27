@@ -3,9 +3,10 @@
  * TUI look chrome: status bar, help overlay, jump overlay, and the
  * keyboard-only navigation engine.
  *
- * The mouse is deliberately disabled in this look (see tui.css), so every
- * action here has a key binding. Rendering is unchanged — this only decorates
- * the existing page and manages a vim-style cursor over its links/buttons.
+ * Clicks never navigate in this look (see tui.css), so the mouse is free to
+ * select text to copy while every action stays on the keyboard. Rendering is
+ * unchanged — this only decorates the existing page and manages a vim-style
+ * cursor over its links/buttons.
  */
 
 export interface Props {
@@ -20,8 +21,8 @@ const { path } = Astro.props;
   <span data-tui-mode>NORMAL</span>
   <span class="tui-status-path" data-tui-path>{path}</span>
   <span class="tui-status-count" data-tui-count>0/0</span>
-  <span class="tui-status-hint">j/k move &middot; &#9166; open &middot; ? help</span>
-  <span class="tui-status-mouse">mouse off</span>
+  <span class="tui-status-hint">j/k &middot; &#9166; open &middot; : command &middot; t chrome &middot; ? help</span>
+  <span class="tui-status-mouse">mouse: select only</span>
 </div>
 
 <div
@@ -49,8 +50,14 @@ const { path } = Astro.props;
       <dt>H / L</dt><dd>history back / forward</dd>
       <dt>q / esc</dt><dd>back, or clear the cursor</dd>
       <dt>?</dt><dd>toggle this list</dd>
+      <dt>:</dt><dd>focus the command line</dd>
+      <dt>t</dt><dd>show / hide the site chrome</dd>
       <dt>ctrl+`</dt><dd>leave the minimal look</dd>
     </dl>
+    <p class="tui-keys-note">
+      the prompt at the bottom is a real shell &mdash; try <code>help</code>,
+      <code>ls</code>, or <code>open deneb</code>.
+    </p>
   </div>
 </div>
 
@@ -103,10 +110,30 @@ const { path } = Astro.props;
         /* private mode */
       }
     }
-    if (mode === "tui") refreshItems();
-    else closeOverlay();
+    if (mode === "tui") {
+      // The minimal look starts bare: chrome is on demand.
+      html.setAttribute("data-chrome", "off");
+      refreshItems();
+    } else {
+      closeOverlay();
+    }
     document.dispatchEvent(new CustomEvent("ui-change", { detail: mode }));
   }
+
+  /* --------------------------------------------------------------- chrome */
+
+  function setChrome(on: boolean) {
+    html.setAttribute("data-chrome", on ? "on" : "off");
+    if (!on) closeOverlay();
+    refreshItems();
+  }
+
+  function toggleChrome() {
+    setChrome(html.getAttribute("data-chrome") !== "on");
+  }
+
+  document.addEventListener("tui-chrome-toggle", toggleChrome);
+  document.addEventListener("tui-palette", cyclePalette);
 
   function toggleUiMode() {
     setUiMode(isTui() ? "default" : "tui");
@@ -178,6 +205,14 @@ const { path } = Astro.props;
 
   const modeEl = document.querySelector<HTMLElement>("[data-tui-mode]");
   const countEl = document.querySelector<HTMLElement>("[data-tui-count]");
+  const hintEl = document.querySelector<HTMLElement>(".tui-status-hint");
+
+  const HINTS: Record<string, string> = {
+    NORMAL: "j/k · ↵ open · : command · t chrome · ? help",
+    COMMAND: "help · tab complete · ↑↓ history · esc back",
+    HELP: "esc to close",
+    FILTER: "↑↓ select · ↵ open · esc",
+  };
 
   function syncStatus() {
     if (!countEl) return;
@@ -187,7 +222,15 @@ const { path } = Astro.props;
 
   function setModeLabel(label: string) {
     if (modeEl) modeEl.textContent = label;
+    if (hintEl && HINTS[label]) hintEl.textContent = HINTS[label];
   }
+
+  /* TuiCli reports focus changes so the status bar tracks command mode. */
+  document.addEventListener("tui-mode", (event) => {
+    const label = (event as CustomEvent<string>).detail;
+    if (!isTui() || openOverlayName !== null) return;
+    setModeLabel(label);
+  });
 
   /* -------------------------------------------------------------- palette */
 
@@ -274,15 +317,6 @@ const { path } = Astro.props;
     return out;
   }
 
-  function shortHref(href: string): string {
-    try {
-      const url = new URL(href);
-      return url.origin === location.origin ? url.pathname : url.host + url.pathname;
-    } catch {
-      return href;
-    }
-  }
-
   function renderResults() {
     if (!resultsEl) return;
     const query = (filterInput?.value ?? "").trim().toLowerCase();
@@ -305,7 +339,9 @@ const { path } = Astro.props;
 
         const href = document.createElement("span");
         href.className = "tui-result-href";
-        href.textContent = shortHref(entry.href);
+        // Raw URL, so the row can be selected and copied as-is.
+        href.textContent = entry.href;
+        href.title = entry.href;
 
         li.append(label, href);
         return li;
@@ -477,6 +513,10 @@ const { path } = Astro.props;
         event.preventDefault();
         openHelp();
         return;
+      case ":":
+        event.preventDefault();
+        document.dispatchEvent(new CustomEvent("tui-cli-focus"));
+        return;
       case "/":
         event.preventDefault();
         openFilter();
@@ -484,6 +524,10 @@ const { path } = Astro.props;
       case "p":
         event.preventDefault();
         cyclePalette();
+        return;
+      case "t":
+        event.preventDefault();
+        toggleChrome();
         return;
       default:
         break;
@@ -508,6 +552,9 @@ const { path } = Astro.props;
       if (!window.matchMedia("(hover: hover) and (pointer: fine)").matches) return;
       const target = event.target as HTMLElement | null;
       if (target?.closest(".tui-overlay")) return;
+      // The command line and the exit chip are the live controls in this look.
+      if (target?.closest("[data-tui-cli]")) return;
+      if (target?.closest("[data-ui-toggle]")) return;
       event.preventDefault();
       event.stopPropagation();
     },

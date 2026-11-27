@@ -1,0 +1,1450 @@
+---
+/**
+ * TUI look: the real command line.
+ *
+ * The terminal look shows nothing but the page and this prompt — no title bar,
+ * nav tabs, footer, or status line. Everything else is a command away, so the
+ * shell is the only control surface:
+ *
+ *   help · ls · cd <page> · open <n|name> · whoami · date · contact
+ *   projects · writing · stack · theme · chrome · keys · clear · exit
+ *
+ * Old `my ...` spellings still resolve (my profile, my projects, my open deneb).
+ * Output is plain text lines: the mouse is off in this look.
+ *
+ * `open` on a page reads it as a man page: upper-cased headings, one dashed
+ * rule between sections, no editor furniture.
+ */
+
+import { getCollection } from "astro:content";
+import { profile, projects, stack } from "../lib/site";
+
+export interface Props {
+  /** Display path, e.g. "~/about". */
+  path: string;
+}
+
+const { path } = Astro.props;
+
+const posts = (await getCollection("blog", ({ data }) => !data.draft))
+  .sort((a, b) => b.data.pubDate.valueOf() - a.data.pubDate.valueOf())
+  .map((post) => ({
+    title: post.data.title,
+    description: post.data.description,
+    tags: post.data.tags ?? [],
+    href: `/blog/${post.id}/`,
+    date: post.data.pubDate.toISOString().slice(0, 10),
+  }));
+
+// Everything the client needs, serialised once. `<` is escaped so a stray
+// "</script>" in content can never close the tag.
+const payload = JSON.stringify({ profile, stack, projects, posts }).replace(/</g, "\\u003c");
+---
+
+<div class="tui-cli" data-tui-cli data-focused="false">
+  <div
+    class="tui-cli-output"
+    data-tui-cli-output
+    role="log"
+    aria-live="polite"
+    aria-label="Terminal output"
+  ></div>
+  <form class="tui-cli-form" data-tui-cli-form autocomplete="off" novalidate>
+    <label class="tui-cli-prompt" for="tui-cli-input">
+      <span class="tui-cli-user">{profile.user}</span>
+      <span class="tui-cli-sep">@</span>
+      <span class="tui-cli-host">{profile.host}</span>
+      <span class="tui-cli-sep">:</span>
+      <span class="tui-cli-path" data-tui-cli-path>{path}</span>
+      <span class="tui-cli-dollar">$</span>
+    </label>
+    <input
+      id="tui-cli-input"
+      data-tui-cli-input
+      class="tui-cli-input"
+      type="text"
+      name="command"
+      placeholder="help"
+      autocomplete="off"
+      autocapitalize="off"
+      autocorrect="off"
+      spellcheck="false"
+      enterkeyhint="send"
+      aria-label="Terminal command. Type help for the command list."
+    />
+  </form>
+</div>
+
+<div
+  class="tui-reader"
+  data-tui-reader
+  data-open="false"
+  role="dialog"
+  aria-modal="true"
+  aria-label="Document reader"
+  hidden
+>
+  <div class="tui-reader-bar">
+    <span class="tui-reader-file" data-reader-file>document</span>
+    <span class="tui-reader-hint">q closes</span>
+  </div>
+  <div class="tui-reader-page" data-reader-page tabindex="0">
+    <div data-reader-lines></div>
+  </div>
+  <div class="tui-reader-status">
+    <span class="tui-reader-info" data-reader-info></span>
+    <span class="tui-reader-keys">j/k scroll &middot; ctrl+d/u half page &middot; g/G ends</span>
+  </div>
+</div>
+
+<script type="application/json" id="tui-cli-data" set:html={payload}></script>
+
+<script>
+  interface ProjectRecord {
+    slug: string;
+    title: string;
+    desc: string;
+    tags: string[];
+    href: string | null;
+    aliases?: string[];
+  }
+
+  interface PostRecord {
+    title: string;
+    description: string;
+    tags: string[];
+    href: string;
+    date: string;
+  }
+
+  interface CliData {
+    profile: {
+      name: string;
+      user: string;
+      host: string;
+      role: string;
+      location: string;
+      timeZone: string;
+      timeZoneLabel: string;
+      education: string;
+      focus: string;
+      status: string;
+      blurb: string;
+      email: string;
+      github: string;
+      linkedin: string;
+      resume: string;
+    };
+    stack: { id: string; label: string; summary: string; items: string[] }[];
+    projects: ProjectRecord[];
+    posts: PostRecord[];
+  }
+
+  const dataEl = document.getElementById("tui-cli-data");
+  const data: CliData = dataEl ? JSON.parse(dataEl.textContent ?? "{}") : ({} as CliData);
+
+  const html = document.documentElement;
+  const cli = document.querySelector<HTMLElement>("[data-tui-cli]");
+  const form = document.querySelector<HTMLFormElement>("[data-tui-cli-form]");
+  const input = document.querySelector<HTMLInputElement>("[data-tui-cli-input]");
+  const out = document.querySelector<HTMLElement>("[data-tui-cli-output]");
+
+  const isTui = (): boolean => html.getAttribute("data-ui") === "tui";
+
+  /* ------------------------------------------------------------- output */
+
+  type LineKind = "out" | "dim" | "accent" | "error" | "echo";
+
+  const MAX_LINES = 160;
+
+  function print(text: string, kind: LineKind = "out") {
+    if (!out) return;
+    const line = document.createElement("div");
+    line.className = "tui-cli-line";
+    line.dataset.kind = kind;
+    line.textContent = text;
+    out.append(line);
+    while (out.childElementCount > MAX_LINES) out.firstElementChild?.remove();
+  }
+
+  function printAll(lines: string[], kind: LineKind = "out") {
+    lines.forEach((line) => print(line, kind));
+  }
+
+  function scrollOutput() {
+    if (out) out.scrollTop = out.scrollHeight;
+  }
+
+  /* ------------------------------------------------------------ helpers */
+
+  const pad = (value: string, width: number) => value.padEnd(width, " ");
+
+  const norm = (value: string) =>
+    value
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, " ")
+      .trim();
+
+  function listColumns(rows: [string, string][], gap = 2): string[] {
+    const width = rows.reduce((max, [left]) => Math.max(max, left.length), 0) + gap;
+    return rows.map(([left, right]) => `  ${pad(left, width)}${right}`);
+  }
+
+  /** Links print raw: the whole URL, so it can be selected and copied. */
+  function rawHref(href: string): string {
+    try {
+      return new URL(href, location.href).href;
+    } catch {
+      return href;
+    }
+  }
+
+  /**
+   * A pasted URL is still a path here. `open https://sjrah.net/about/` and
+   * `cd /about/` mean the same thing as `cd about`.
+   */
+  function asQuery(value: string): string {
+    const trimmed = value.trim();
+    if (!/^(https?:\/\/|mailto:)/i.test(trimmed)) return trimmed;
+    if (trimmed.startsWith("mailto:")) return trimmed;
+    try {
+      const url = new URL(trimmed);
+      return url.origin === location.origin ? url.pathname : url.href;
+    } catch {
+      return trimmed;
+    }
+  }
+
+  /** Resolve a site path ("https://site/about/" already reduced to "/about/"). */
+  function pathTarget(path: string): { label: string; href: string } | null {
+    const clean = `${path.replace(/\/+$/, "")}/`;
+    const page = PAGES.find((entry) => entry.href === clean);
+    if (page) return { label: page.label, href: page.href };
+    const project = (data.projects ?? []).find((entry) => entry.href === clean);
+    if (project?.href) return { label: project.title, href: project.href };
+    const post = (data.posts ?? []).find((entry) => entry.href === clean);
+    if (post) return { label: post.title, href: post.href };
+    return null;
+  }
+
+  async function toClipboard(text: string): Promise<boolean> {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      /* insecure context or a denied permission: copy by hand instead */
+      const area = document.createElement("textarea");
+      area.value = text;
+      area.setAttribute("readonly", "");
+      area.style.position = "fixed";
+      area.style.top = "0";
+      area.style.opacity = "0";
+      document.body.append(area);
+      area.select();
+      let ok = false;
+      try {
+        ok = document.execCommand("copy");
+      } catch {
+        ok = false;
+      }
+      area.remove();
+      return ok;
+    }
+  }
+
+  function pwd(): string {
+    return document.querySelector<HTMLElement>("[data-tui-cli-path]")?.textContent?.trim() ?? "~";
+  }
+
+  /* ------------------------------------------------------------- targets */
+
+  interface Target {
+    label: string;
+    href: string | null;
+    desc: string;
+    aliases: string[];
+  }
+
+  function targets(): Target[] {
+    const fromProjects: Target[] = (data.projects ?? []).map((project) => ({
+      label: project.title,
+      href: project.href,
+      desc: project.desc,
+      aliases: [project.slug, ...(project.aliases ?? []), ...project.tags],
+    }));
+    const fromPosts: Target[] = (data.posts ?? []).map((post) => ({
+      label: post.title,
+      href: post.href,
+      desc: post.description,
+      aliases: post.tags,
+    }));
+    return [...fromProjects, ...fromPosts];
+  }
+
+  function scoreTarget(target: Target, query: string): number {
+    const q = norm(query);
+    if (!q) return 0;
+    const aliases = [target.label, ...target.aliases].map(norm);
+    if (aliases.some((alias) => alias === q)) return 100;
+    if (aliases.some((alias) => alias.startsWith(q))) return 70;
+    if (aliases.some((alias) => alias.includes(q))) return 50;
+    if (norm(target.desc).includes(q)) return 20;
+    return 0;
+  }
+
+  function search(query: string): Target[] {
+    return targets()
+      .map((target) => ({ target, score: scoreTarget(target, query) }))
+      .filter((hit) => hit.score > 0)
+      .sort((a, b) => b.score - a.score || a.target.label.localeCompare(b.target.label))
+      .map((hit) => hit.target);
+  }
+
+  /* ----------------------------------------------------------- paging */
+
+  const PAGES: { label: string; href: string; aliases?: string[] }[] = [
+    { label: "home", href: "/", aliases: ["~", "index"] },
+    { label: "about", href: "/about/" },
+    { label: "projects", href: "/projects/", aliases: ["work"] },
+    { label: "writing", href: "/writing/", aliases: ["blog", "posts"] },
+    { label: "resume", href: "/resume.pdf" },
+  ];
+
+  function findPage(query: string) {
+    const q = norm(query);
+    return PAGES.find((page) =>
+      [page.label, ...(page.aliases ?? [])].some((name) => name === q || name.startsWith(q)),
+    );
+  }
+
+  /* --------------------------------------------------------- page links */
+
+  interface LinkEntry {
+    label: string;
+    href: string;
+    current: boolean;
+  }
+
+  function pageLinks(): LinkEntry[] {
+    const seen = new Set<string>();
+    const links: LinkEntry[] = [];
+    document
+      .querySelectorAll<HTMLAnchorElement>("main a[href], header a[href], footer a[href]")
+      .forEach((anchor) => {
+        if (anchor.closest(".tui-overlay") || anchor.closest("[data-tui-cli]")) return;
+        if (anchor.hasAttribute("aria-hidden")) return;
+        const href = anchor.getAttribute("href") ?? "";
+        if (!href || href.startsWith("#") || href.startsWith("mailto:")) return;
+        const absolute = new URL(href, location.href).href;
+        if (seen.has(absolute)) return;
+        const label = (anchor.getAttribute("aria-label") ?? anchor.textContent ?? "")
+          .replace(/\s+/g, " ")
+          .trim();
+        if (!label) return;
+        seen.add(absolute);
+        links.push({
+          label,
+          href: absolute,
+          current: new URL(absolute).pathname === location.pathname,
+        });
+      });
+    return links;
+  }
+
+
+  /* ------------------------------------------------------------- views */
+
+  /** A numbered row: what `ls` shows and `open <n>` resolves against. */
+  interface ViewEntry {
+    label: string;
+    detail?: string;
+    href: string | null;
+  }
+
+  /** The list `cd` last printed. Null means "no view yet": fall back to the DOM. */
+  let view: ViewEntry[] | null = null;
+
+  function setPath(next: string) {
+    const el = document.querySelector<HTMLElement>("[data-tui-cli-path]");
+    if (el) el.textContent = next;
+  }
+
+  function printEntries(rows: ViewEntry[]) {
+    printAll(
+      listColumns(
+        rows.map((row, index) => [
+          `${String(index + 1).padStart(2, "0")}`,
+          row.detail ? `${pad(row.label, 26)}${row.detail}` : row.label,
+        ]),
+      ),
+    );
+  }
+
+  function homeView() {
+    const p = data.profile;
+    view = [
+      { label: "about", detail: "who I am", href: "/about/" },
+      { label: "projects", detail: "things I built", href: "/projects/" },
+      { label: "writing", detail: "notes and write-ups", href: "/writing/" },
+      { label: "resume", detail: "pdf", href: p.resume },
+    ];
+    setPath("~/");
+    print("~", "accent");
+    print(`${p.name} — ${p.role}`, "out");
+    printAll(
+      listColumns([
+        ["focus", p.focus],
+        ["where", `${p.location} · ${p.timeZoneLabel}`],
+        ["status", p.status],
+      ]),
+    );
+    print("");
+    print(p.blurb);
+    print("");
+    printEntries(view);
+    print("");
+    print("cd <page> · open <n|name> · projects · writing · help", "dim");
+  }
+
+  function aboutView() {
+    const p = data.profile;
+    view = [
+      { label: "email", detail: p.email, href: `mailto:${p.email}` },
+      { label: "github", detail: rawHref(p.github), href: p.github },
+      { label: "linkedin", detail: rawHref(p.linkedin), href: p.linkedin },
+      { label: "resume", detail: "pdf", href: p.resume },
+    ];
+    setPath("~/about");
+    print("~/about", "accent");
+    print(`${p.name} — ${p.role}`, "out");
+    printAll(
+      listColumns([
+        ["school", p.education],
+        ["focus", p.focus],
+        ["where", `${p.location} · ${p.timeZoneLabel}`],
+        ["status", p.status],
+      ]),
+    );
+    print("");
+    print(p.blurb);
+    print("");
+    (data.stack ?? []).forEach((group) => {
+      print(group.label, "accent");
+      print(`  ${group.items.join(" · ")}`);
+    });
+    print("");
+    printEntries(view);
+    print("");
+    print("open <n> follows a link · open . reads this page", "dim");
+  }
+
+  function projectsView() {
+    const list = data.projects ?? [];
+    view = list.map((project) => ({
+      label: project.title,
+      detail: project.tags.join(" · "),
+      href: project.href,
+    }));
+    setPath("~/projects");
+    print("~/projects", "accent");
+    printEntries(view);
+    print("");
+    print('open <n|name> reads one — e.g. "open deneb"', "dim");
+  }
+
+  function writingView() {
+    const list = data.posts ?? [];
+    view = list.map((post) => ({ label: post.title, detail: post.date, href: post.href }));
+    setPath("~/writing");
+    print("~/writing", "accent");
+    if (!list.length) {
+      print("no posts yet", "dim");
+      return;
+    }
+    printEntries(view);
+    print("");
+    print('open <n|name> reads one — e.g. "open entropy"', "dim");
+  }
+
+  function resumeView() {
+    const p = data.profile;
+    view = [{ label: "resume.pdf", detail: "opens outside this look", href: p.resume }];
+    setPath("~/resume");
+    print("~/resume", "accent");
+    print("resume.pdf — the PDF is not readable here", "dim");
+    print("");
+    printEntries(view);
+    print("");
+    print('run "exit" for the default look, where the PDF opens', "dim");
+  }
+
+  function showPage(page: string) {
+    switch (page) {
+      case "about":
+        return aboutView();
+      case "projects":
+        return projectsView();
+      case "writing":
+        return writingView();
+      case "resume":
+        return resumeView();
+      default:
+        return homeView();
+    }
+  }
+
+  /** The document the browser is actually on, if it is one. */
+  function documentEntry(): ViewEntry | null {
+    const pathname = location.pathname;
+    const project = (data.projects ?? []).find((entry) => entry.href === pathname);
+    if (project) return { label: project.title, detail: project.desc, href: project.href };
+    const post = (data.posts ?? []).find((entry) => entry.href === pathname);
+    if (post) return { label: post.title, detail: post.description, href: post.href };
+    return null;
+  }
+
+  /** What `cd .` / `open .` mean: the page this tab is on. */
+  function currentPageLabel(): string {
+    const pathname = location.pathname;
+    if (pathname.startsWith("/projects/") && pathname !== "/projects/") return "projects";
+    if (pathname.startsWith("/blog/")) return "writing";
+    if (pathname === "/about/") return "about";
+    if (pathname === "/projects/") return "projects";
+    if (pathname === "/writing/") return "writing";
+    return "home";
+  }
+
+  /**
+   * Print the page the browser loaded, so entering the minimal look never
+   * lands on a blank screen (the body is hidden, the transcript stands in).
+   */
+  function showCurrentPage() {
+    const doc = documentEntry();
+    if (doc) {
+      view = [doc];
+      setPath(`~${location.pathname.replace(/\/$/, "")}`);
+      print(`~${location.pathname.replace(/\/$/, "")}`, "accent");
+      print(doc.label, "out");
+      print("");
+      print(doc.detail ?? "");
+      print("");
+      print("open . reads it · cd .. for the list · t for the page", "dim");
+      return;
+    }
+    showPage(currentPageLabel());
+  }
+
+  /* ------------------------------------------------------------- reader */
+
+  const reader = document.querySelector<HTMLElement>("[data-tui-reader]");
+  const readerPage = document.querySelector<HTMLElement>("[data-reader-page]");
+  const readerLines = document.querySelector<HTMLElement>("[data-reader-lines]");
+  const readerFile = document.querySelector<HTMLElement>("[data-reader-file]");
+  const readerInfo = document.querySelector<HTMLElement>("[data-reader-info]");
+
+  const isReaderOpen = () => reader?.getAttribute("data-open") === "true";
+
+  /** One rendered row. `kind` drives the man-page look, not the text. */
+  interface DocLine {
+    text: string;
+    kind?: "title" | "rule";
+  }
+
+  /**
+   * The rule between sections, and the one a markdown `---` becomes. It is an
+   * empty row: the line itself is drawn by CSS, edge to edge.
+   */
+  const RULE = "";
+
+  /** Fetched pages, already flattened to rows. */
+  const docCache = new Map<string, DocLine[]>();
+
+  const SKIP_TAGS = new Set([
+    "SCRIPT",
+    "STYLE",
+    "NOSCRIPT",
+    "NAV",
+    "FOOTER",
+    "FORM",
+    "BUTTON",
+    "INPUT",
+    "SVG",
+    "TEMPLATE",
+    "LINK",
+    "META",
+  ]);
+
+  const squash = (text: string) => text.replace(/\s+/g, " ").trim();
+
+  /** Paragraph-level text, minus any nested list that belongs to its own rows. */
+  function blockText(el: Element): string {
+    const clone = el.cloneNode(true) as Element;
+    clone.querySelectorAll("ul, ol, blockquote, pre").forEach((child) => child.remove());
+    return squash(clone.textContent ?? "");
+  }
+
+  /** Flatten a page body into the rows the reader shows. */
+  function docLines(root: Element): DocLine[] {
+    const raw: DocLine[] = [];
+    const add = (text = "", kind?: DocLine["kind"]) => raw.push({ text, kind });
+    const hasText = () => raw.some((line) => line.text.trim());
+
+    function bullets(start: number) {
+      for (let index = start; index < raw.length; index++) {
+        if (!raw[index].text.trim()) continue;
+        raw[index] = { text: `  - ${raw[index].text.trim()}` };
+        return;
+      }
+    }
+
+    /**
+     * A section heading: upper case, with one dashed rule above it. The first
+     * heading in the document is the title, so it opens without a rule.
+     */
+    function heading(el: Element) {
+      const text = squash(el.textContent ?? "");
+      if (!text) return;
+      if (hasText()) {
+        add();
+        add(RULE, "rule");
+      }
+      add(text.toUpperCase(), "title");
+    }
+
+    function block(el: Element) {
+      if (SKIP_TAGS.has(el.tagName) || el.hasAttribute("aria-hidden")) return;
+      const text = () => squash(el.textContent ?? "");
+      switch (el.tagName) {
+        case "H1":
+        case "H2":
+        case "H3":
+        case "H4":
+        case "H5":
+        case "H6":
+          heading(el);
+          break;
+        case "DT":
+          if (text()) {
+            add();
+            add(text());
+          }
+          break;
+        case "DD":
+          if (text()) add(`  ${text()}`);
+          break;
+        case "P":
+        case "FIGCAPTION":
+          if (text()) {
+            add();
+            add(text());
+          }
+          break;
+        case "LI": {
+          const start = raw.length;
+          if (el.children.length) Array.from(el.children).forEach(block);
+          else if (text()) add(text());
+          bullets(start);
+          break;
+        }
+        case "PRE": {
+          add();
+          (el.textContent ?? "")
+            .replace(/\n+$/, "")
+            .split("\n")
+            .forEach((line) => add(`  ${line}`));
+          add();
+          break;
+        }
+        case "BLOCKQUOTE": {
+          const value = blockText(el);
+          if (value) {
+            add();
+            add(`  | ${value}`);
+            add();
+          }
+          break;
+        }
+        case "HR":
+          add();
+          add(RULE, "rule");
+          add();
+          break;
+        case "TABLE": {
+          add();
+          el.querySelectorAll("tr").forEach((row) => {
+            const cells = Array.from(row.querySelectorAll("th, td"))
+              .map((cell) => squash(cell.textContent ?? ""))
+              .filter(Boolean);
+            if (cells.length) add(`  ${cells.join(" · ")}`);
+          });
+          add();
+          break;
+        }
+        case "IMG":
+        case "BR":
+          break;
+        default: {
+          if (el.children.length) {
+            Array.from(el.children).forEach(block);
+            break;
+          }
+          const value = text();
+          if (value) add(value);
+        }
+      }
+    }
+
+    block(root);
+
+    // collapse the blank runs the per-tag spacing leaves behind
+    const lines: DocLine[] = [];
+    const blank = (line: DocLine) => !line.text.trim() && line.kind !== "rule";
+    for (const line of raw) {
+      // Collapse runs of blank rows, but never drop a rule: it is the divider.
+      if (blank(line) && (!lines.length || blank(lines[lines.length - 1]))) continue;
+      lines.push(line);
+    }
+    while (lines.length && blank(lines[lines.length - 1])) lines.pop();
+    return lines.length ? lines : [{ text: "(nothing to read on this page)" }];
+  }
+
+  async function loadDoc(href: string): Promise<DocLine[]> {
+    const cached = docCache.get(href);
+    if (cached) return cached;
+    const response = await fetch(href, { headers: { Accept: "text/html" } });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const markup = await response.text();
+    const parsed = new DOMParser().parseFromString(markup, "text/html");
+    const root =
+      parsed.querySelector("[data-page-body]") ?? parsed.querySelector("main") ?? parsed.body;
+    const lines = docLines(root);
+    docCache.set(href, lines);
+    return lines;
+  }
+
+  function setReaderInfo(text: string) {
+    if (readerInfo) readerInfo.textContent = text;
+  }
+
+  function readerLineHeight(): number {
+    const first = readerLines?.firstElementChild as HTMLElement | null;
+    return first?.offsetHeight || 20;
+  }
+
+  function scrollReader(lines: number) {
+    readerPage?.scrollBy({ top: lines * readerLineHeight(), behavior: "auto" });
+  }
+
+  function readerPageLines(): number {
+    return Math.max(1, Math.floor((readerPage?.clientHeight ?? 400) / readerLineHeight()));
+  }
+
+  /** `42% · 18-46 of 120` — where you are, so a long post is not a dead end. */
+  function updateReaderInfo() {
+    if (!readerPage || !readerInfo) return;
+    const total = readerLines?.childElementCount ?? 0;
+    if (!total) {
+      readerInfo.textContent = "";
+      return;
+    }
+    const span = readerPageLines();
+    const scrollable = readerPage.scrollHeight - readerPage.clientHeight;
+    const at = scrollable > 0 ? Math.min(1, readerPage.scrollTop / scrollable) : 0;
+    const first = Math.min(total, Math.round(at * Math.max(0, total - span)) + 1);
+    const last = Math.min(total, first + span - 1);
+    readerInfo.textContent = `${Math.round(at * 100)}% · ${first}-${last} of ${total}`;
+  }
+
+  function renderReader(lines: DocLine[]) {
+    if (!readerLines) return;
+    const fragment = document.createDocumentFragment();
+    lines.forEach((line) => {
+      const row = document.createElement("div");
+      row.className = "tui-reader-line";
+      if (line.kind) row.dataset.kind = line.kind;
+      row.textContent = line.text || " ";
+      fragment.append(row);
+    });
+    readerLines.replaceChildren(fragment);
+  }
+
+  async function openReader(href: string, label: string) {
+    if (!reader) return;
+    if (readerFile) readerFile.textContent = label;
+    if (readerLines) readerLines.replaceChildren();
+    setReaderInfo("reading…");
+    reader.setAttribute("data-open", "true");
+    reader.removeAttribute("hidden");
+    input?.blur();
+    readerPage?.focus({ preventScroll: true });
+
+    let lines: DocLine[];
+    try {
+      lines = await loadDoc(href);
+    } catch (error) {
+      lines = [
+        { text: "COULD NOT READ THIS PAGE", kind: "title" },
+        { text: RULE, kind: "rule" },
+        { text: `  ${error instanceof Error ? error.message : String(error)}` },
+        { text: "" },
+        { text: "this one only exists in the default look — run exit" },
+      ];
+    }
+    if (!isReaderOpen()) return; // closed while the fetch was in flight
+    renderReader(lines);
+    readerPage?.scrollTo({ top: 0, behavior: "auto" });
+    updateReaderInfo();
+  }
+
+  function closeReader(restoreFocus = true) {
+    if (!reader) return;
+    reader.setAttribute("data-open", "false");
+    reader.setAttribute("hidden", "");
+    readerLines?.replaceChildren();
+    setReaderInfo("");
+    if (restoreFocus) focusPrompt();
+  }
+
+  /* Capture phase: while the reader is up, TuiChrome's key map must not fire. */
+  function onReaderKey(event: KeyboardEvent) {
+    if (!isReaderOpen()) return;
+
+    // The look switch stays available; let TuiChrome see it too.
+    if (event.ctrlKey && (event.code === "Backquote" || event.key === "`" || event.key === "~")) {
+      closeReader(false);
+      return;
+    }
+
+    if (event.metaKey || event.altKey) return;
+
+    const key = event.key;
+    const page = Math.max(1, readerPageLines() - 2);
+    let handled = true;
+
+    if (key === "Escape" || key === "q") {
+      closeReader();
+    } else if (key === "j" || key === "ArrowDown") {
+      scrollReader(1);
+    } else if (key === "k" || key === "ArrowUp") {
+      scrollReader(-1);
+    } else if (event.ctrlKey && key === "d") {
+      scrollReader(Math.ceil(page / 2));
+    } else if (event.ctrlKey && key === "u") {
+      scrollReader(-Math.ceil(page / 2));
+    } else if (event.ctrlKey && key === "f") {
+      scrollReader(page);
+    } else if (event.ctrlKey && key === "b") {
+      scrollReader(-page);
+    } else if (event.ctrlKey && key === "e") {
+      scrollReader(1);
+    } else if (event.ctrlKey && key === "y") {
+      scrollReader(-1);
+    } else if (key === "g" || key === "Home") {
+      readerPage?.scrollTo({ top: 0, behavior: "auto" });
+    } else if (key === "G" || key === "End") {
+      readerPage?.scrollTo({ top: readerPage.scrollHeight, behavior: "auto" });
+    } else if (key === "PageDown") {
+      scrollReader(page);
+    } else if (key === "PageUp") {
+      scrollReader(-page);
+    } else if (key === " " || (event.shiftKey && key === " ")) {
+      scrollReader(event.shiftKey ? -page : page);
+    } else {
+      handled = false;
+    }
+
+    if (!handled) return;
+    event.preventDefault();
+    event.stopPropagation();
+  }
+
+  readerPage?.addEventListener("scroll", updateReaderInfo, { passive: true });
+  window.addEventListener("resize", updateReaderInfo);
+  window.addEventListener("keydown", onReaderKey, true);
+
+  /* Open a numbered/known row: documents read, everything else prints. */
+  function openTarget(entry: ViewEntry) {
+    const { label, href } = entry;
+    if (!href) {
+      print(`${label} — no page on this site`, "dim");
+      if (entry.detail) print(`  ${entry.detail}`, "dim");
+      return;
+    }
+    if (href.startsWith("mailto:")) {
+      print(href.replace(/^mailto:/, ""), "accent");
+      return;
+    }
+    let url: URL;
+    try {
+      url = new URL(href, location.href);
+    } catch {
+      print(href, "accent");
+      return;
+    }
+    if (url.origin !== location.origin) {
+      print(`${label} → ${url.href}`, "accent");
+      print("off-site: run exit for the default look, where links open", "dim");
+      return;
+    }
+    if (!url.pathname.endsWith("/")) {
+      print(`${label} → ${url.pathname}`, "accent");
+      print("not a readable page here — run exit for the default look", "dim");
+      return;
+    }
+    void openReader(url.pathname, label);
+  }
+
+  /* ----------------------------------------------------------- commands */
+
+  interface Command {
+    /** Canonical name, also the help label. */
+    name: string;
+    /** Extra spellings accepted verbatim (each may be multi-word). */
+    aliases?: string[];
+    /** One-line description for `help`. */
+    desc: string;
+    run: (args: string[]) => void;
+  }
+
+  const commands: Command[] = [
+    {
+      name: "help",
+      aliases: ["?", "h"],
+      desc: "this list",
+      run: () => {
+        print("commands", "accent");
+        printAll(listColumns(commands.map((cmd) => [cmd.name, cmd.desc])));
+        print("");
+        printAll(
+          [
+            "keys    tab completes · ↑/↓ history · ctrl+l clears · esc clears the line",
+            "pages   cd projects · cd about · cd .. goes back",
+            "docs    open <n|name|url> reads a project or post here, as a man page",
+            "copy    select a line with the mouse, or copy <n|name> to the clipboard",
+            "reader  j/k scroll · ctrl+d/u half page · g/G ends · q or esc closes",
+          ],
+          "dim",
+        );
+      },
+    },
+    {
+      name: "ls",
+      aliases: ["dir", "links"],
+      desc: "what this view lists, numbered",
+      run: () => {
+        if (view?.length) {
+          print(pwd(), "accent");
+          printEntries(view);
+          print("");
+          print('open <n> reads one · cd <page> changes the view', "dim");
+          return;
+        }
+        const links = pageLinks();
+        if (!links.length) {
+          print("no links on this page", "dim");
+          return;
+        }
+        print(pwd(), "accent");
+        printAll(
+          listColumns(
+            links.map((link, index) => [
+              `${String(index + 1).padStart(2, "0")}${link.current ? "*" : " "}`,
+              `${pad(link.label, 30)}${rawHref(link.href)}`,
+            ]),
+          ),
+        );
+        print("");
+        print("open <n> follows a number · * is this page", "dim");
+      },
+    },
+    {
+      name: "cd",
+      aliases: ["go"],
+      desc: "change view: cd projects",
+      run: (args) => {
+        const query = asQuery(args.join(" "));
+        if (!query || query === "~" || query === "/" || query === "." || query === "..") {
+          homeView();
+          return;
+        }
+        if (query.startsWith("/")) {
+          const hit = pathTarget(query);
+          if (!hit) {
+            print(`no such path: ${query}`, "error");
+            print(`try: ${PAGES.map((entry) => entry.href).join(" ")}`, "dim");
+            return;
+          }
+          const page = PAGES.find((entry) => entry.href === hit.href);
+          if (page && page.label !== "resume") {
+            showPage(page.label);
+            return;
+          }
+          if (page) {
+            resumeView();
+            return;
+          }
+          openTarget(hit);
+          return;
+        }
+        const page = findPage(query);
+        if (page && page.label !== "resume") {
+          showPage(page.label);
+          return;
+        }
+        if (page) {
+          resumeView();
+          return;
+        }
+        const hit = search(query)[0];
+        if (hit?.href) {
+          openTarget({ label: hit.label, detail: hit.desc, href: hit.href });
+          return;
+        }
+        print(`no such page: ${query}`, "error");
+        print(`try: ${PAGES.map((entry) => entry.label).join(" · ".toLowerCase())}`, "dim");
+      },
+    },
+    {
+      name: "open",
+      aliases: ["o", "read", "view"],
+      desc: "read a link number, project, or post",
+      run: (args) => {
+        const query = asQuery(args.join(" "));
+        if (!query) {
+          print("usage: open <n|name|url>", "error");
+          print("try: ls · open 2 · open deneb · open . · open https://…", "dim");
+          return;
+        }
+        if (query === "." || query === "./") {
+          const entry = documentEntry() ?? { label: currentPageLabel(), href: location.pathname };
+          openTarget(entry);
+          return;
+        }
+        if (query.startsWith("/")) {
+          const hit = pathTarget(query);
+          if (hit) {
+            openTarget(hit);
+            return;
+          }
+          print(`nothing at ${query} on this site`, "error");
+          return;
+        }
+        if (/^https?:\/\//i.test(query)) {
+          print(query, "accent");
+          print("off-site: run exit for the default look, where links open", "dim");
+          return;
+        }
+        if (view?.length) {
+          const numbered = /^\d+$/.test(query);
+          const entry = numbered
+            ? view[Number(query) - 1]
+            : view.find((row) => norm(row.label) === norm(query));
+          if (entry) {
+            openTarget(entry);
+            return;
+          }
+          if (numbered) {
+            print(`no item ${query} — ls shows the list`, "error");
+            return;
+          }
+        }
+        const hit = search(query)[0];
+        if (!hit) {
+          print(`nothing matches "${query}"`, "error");
+          print("try: ls · projects · writing", "dim");
+          return;
+        }
+        openTarget({ label: hit.label, detail: hit.desc, href: hit.href });
+      },
+    },
+    {
+      name: "copy",
+      aliases: ["cp", "yank"],
+      desc: "copy a link, or this page's URL",
+      run: (args) => {
+        const query = asQuery(args.join(" "));
+        let target: string | null = null;
+        if (!query) {
+          target = location.href;
+        } else if (query.startsWith("/") || /^(https?:\/\/|mailto:)/i.test(query)) {
+          target = rawHref(query);
+        } else {
+          const numbered = /^\d+$/.test(query) ? view?.[Number(query) - 1] : undefined;
+          const entry =
+            numbered ?? view?.find((row) => norm(row.label) === norm(query)) ?? search(query)[0];
+          if (!entry?.href) {
+            print(`nothing to copy for "${query}"`, "error");
+            print("try: ls · copy 2 · copy github · copy", "dim");
+            return;
+          }
+          target = rawHref(entry.href);
+        }
+        const value = target;
+        void toClipboard(value).then((ok) => {
+          print(ok ? `copied: ${value}` : `select and copy: ${value}`, ok ? "accent" : "dim");
+          scrollOutput();
+        });
+      },
+    },
+    {
+      name: "whoami",
+      aliases: ["my profile", "profile"],
+      desc: "who I am",
+      run: () => {
+        const p = data.profile;
+        print(`${p.name} — ${p.role}`, "accent");
+        printAll(
+          listColumns([
+            ["school", p.education],
+            ["focus", p.focus],
+            ["where", `${p.location} · ${p.timeZoneLabel}`],
+            ["status", p.status],
+          ]),
+        );
+        print("");
+        print(p.blurb);
+      },
+    },
+    {
+      name: "date",
+      aliases: ["my time", "time"],
+      desc: "clock in my timezone",
+      run: () => {
+        const p = data.profile;
+        const now = new Date();
+        const stamp = (zone: string, label: string) => {
+          const parts = new Intl.DateTimeFormat("en-GB", {
+            timeZone: zone,
+            year: "numeric",
+            month: "2-digit",
+            day: "2-digit",
+            hour: "2-digit",
+            minute: "2-digit",
+            second: "2-digit",
+            hour12: false,
+          }).formatToParts(now);
+          const get = (type: string) => parts.find((part) => part.type === type)?.value ?? "00";
+          return `${get("year")}-${get("month")}-${get("day")} ${get("hour")}:${get("minute")}:${get("second")} ${label}`;
+        };
+        print(stamp(p.timeZone, p.timeZoneLabel), "accent");
+        print(stamp("UTC", "UTC"));
+        print(`yours: ${Intl.DateTimeFormat().resolvedOptions().timeZone}`, "dim");
+      },
+    },
+    {
+      name: "contact",
+      aliases: ["my contact", "email"],
+      desc: "email, GitHub, LinkedIn, resume",
+      run: () => {
+        const p = data.profile;
+        printAll(
+          listColumns([
+            ["email", p.email],
+            ["github", p.github],
+            ["linkedin", p.linkedin],
+            ["resume", p.resume],
+          ]),
+        );
+        print('run "exit" for clickable links', "dim");
+      },
+    },
+    {
+      name: "projects",
+      aliases: ["my projects", "work"],
+      desc: "every project, numbered",
+      run: () => projectsView(),
+    },
+    {
+      name: "writing",
+      aliases: ["my blogs", "my blog", "blog", "posts"],
+      desc: "writing, newest first",
+      run: () => writingView(),
+    },
+    {
+      name: "stack",
+      aliases: ["my stack", "my skills", "skills", "tools"],
+      desc: "languages, ML, data, dev tools",
+      run: () => {
+        (data.stack ?? []).forEach((group) => {
+          print(group.summary, "accent");
+          print(`  ${group.items.join(" · ")}`);
+        });
+      },
+    },
+    {
+      name: "theme",
+      aliases: ["palette", "colors", "colours"],
+      desc: "cycle the color palette",
+      run: () => {
+        document.dispatchEvent(new CustomEvent("tui-palette"));
+        print(`theme: ${html.getAttribute("data-theme") ?? "original"}`, "dim");
+      },
+    },
+    {
+      name: "chrome",
+      aliases: ["nav", "status"],
+      desc: "show/hide the site chrome",
+      run: () => {
+        const next = html.getAttribute("data-chrome") === "on" ? "off" : "on";
+        document.dispatchEvent(new CustomEvent("tui-chrome-toggle"));
+        print(
+          next === "on"
+            ? "chrome on — title bar, nav, footer, status line"
+            : "chrome off — content and this prompt only",
+          "dim",
+        );
+      },
+    },
+    {
+      name: "keys",
+      aliases: ["bindings", "help keys"],
+      desc: "key bindings",
+      run: () => {
+        print("keys", "accent");
+        printAll(
+          listColumns([
+            ["j / k", "next / previous item"],
+            ["gg / G", "first / last item"],
+            ["enter / o", "open the focused item"],
+            ["1-5", "jump to a nav section"],
+            ["/", "filter every link on this page"],
+            ["p", "cycle the palette"],
+            ["ctrl+d / u", "half page down / up"],
+            ["H / L", "history back / forward"],
+            ["?", "the same list as an overlay"],
+            [":", "focus this prompt"],
+            ["t", "toggle the site chrome"],
+            ["mouse", "select any line · ctrl+c copies"],
+            ["ctrl+v", "paste a command, a name, or a link"],
+            ["q / esc", "back, or clear the cursor"],
+            ["ctrl+`", "leave the minimal look"],
+          ]),
+        );
+      },
+    },
+    {
+      name: "clear",
+      aliases: ["cls", "reset"],
+      desc: "clear the output",
+      run: () => {
+        out?.replaceChildren();
+      },
+    },
+    {
+      name: "exit",
+      aliases: ["quit"],
+      desc: "leave the minimal look",
+      run: () => {
+        print("leaving the minimal look...", "dim");
+        document.querySelector<HTMLElement>("[data-ui-toggle]")?.click();
+      },
+    },
+  ];
+
+  function resolve(raw: string): { command: Command; args: string[] } | null {
+    const words = raw.trim().split(/\s+/).filter(Boolean);
+    if (!words.length) return null;
+    let best: { command: Command; args: string[]; depth: number } | null = null;
+    for (const command of commands) {
+      for (const name of [command.name, ...(command.aliases ?? [])]) {
+        const nameWords = name.split(" ");
+        if (nameWords.length > words.length) continue;
+        const matches = nameWords.every(
+          (word, index) => word.toLowerCase() === words[index].toLowerCase(),
+        );
+        if (!matches) continue;
+        if (!best || nameWords.length > best.depth) {
+          best = { command, args: words.slice(nameWords.length), depth: nameWords.length };
+        }
+      }
+    }
+    return best ? { command: best.command, args: best.args } : null;
+  }
+
+  /* ----------------------------------------------------- completion/history */
+
+  let history: string[] = [];
+  let cursor = 0; // cursor === history.length means "editing a fresh line"
+
+  function completions(value: string): string[] {
+    const names: string[] = [];
+    for (const command of commands) {
+      names.push(command.name);
+      command.aliases?.forEach((alias) => names.push(alias));
+    }
+    const paths = [
+      ...PAGES.map((page) => `cd ${page.label}`),
+      ...(data.projects ?? []).map((entry) => `open ${entry.title}`),
+      ...(data.posts ?? []).map((entry) => `open ${entry.title}`),
+    ];
+    const pool = [...new Set([...names, ...paths])].sort((a, b) => a.localeCompare(b));
+    const typed = value.toLowerCase();
+    return typed ? pool.filter((name) => name.toLowerCase().startsWith(typed)) : pool;
+  }
+
+  function commonPrefix(values: string[]): string {
+    if (!values.length) return "";
+    return values.reduce((prefix, value) => {
+      let index = 0;
+      while (index < prefix.length && index < value.length && prefix[index] === value[index]) index++;
+      return prefix.slice(0, index);
+    });
+  }
+
+  function complete() {
+    if (!input) return;
+    const value = input.value;
+    const options = completions(value);
+    if (!options.length) {
+      print(`no completion for "${value.trim()}"`, "dim");
+      return;
+    }
+    if (options.length === 1) {
+      input.value = options[0];
+      input.setSelectionRange(input.value.length, input.value.length);
+      return;
+    }
+    const prefix = commonPrefix(options);
+    if (prefix.length > value.length) {
+      input.value = prefix;
+      input.setSelectionRange(prefix.length, prefix.length);
+      return;
+    }
+    printAll(options.slice(0, 10).map((option) => `  ${option}`), "dim");
+    if (options.length > 10) print(`  … ${options.length - 10} more`, "dim");
+    scrollOutput();
+  }
+
+  /* ---------------------------------------------------------------- run */
+
+  function promptText(): string {
+    const p = data.profile;
+    return `${p.user}@${p.host}:${pwd()}$`;
+  }
+
+  function run(raw: string) {
+    const line = raw.trim();
+    print(`${promptText()} ${line}`, "echo");
+    if (!line) return;
+    history.push(line);
+    cursor = history.length;
+    const resolved = resolve(line);
+    if (!resolved) {
+      print(`unknown command: ${line}`, "error");
+      print('type "help" for the command list', "dim");
+      return;
+    }
+    resolved.command.run(resolved.args);
+  }
+
+  /* --------------------------------------------------------- interaction */
+
+  function setFocused(focused: boolean) {
+    cli?.setAttribute("data-focused", focused ? "true" : "false");
+    document.dispatchEvent(
+      new CustomEvent("tui-mode", { detail: focused ? "COMMAND" : "NORMAL" }),
+    );
+  }
+
+  function focusPrompt() {
+    if (!isTui() || !input) return;
+    input.focus({ preventScroll: true });
+  }
+
+  form?.addEventListener("submit", (event) => {
+    event.preventDefault();
+    if (!input) return;
+    run(input.value);
+    input.value = "";
+    scrollOutput();
+  });
+
+  input?.addEventListener("keydown", (event) => {
+    if (event.key === "Tab") {
+      event.preventDefault();
+      complete();
+      return;
+    }
+    if (event.key === "ArrowUp") {
+      event.preventDefault();
+      if (!history.length) return;
+      cursor = Math.max(0, cursor - 1);
+      input.value = history[cursor] ?? "";
+      input.setSelectionRange(input.value.length, input.value.length);
+      return;
+    }
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      if (!history.length) return;
+      cursor = Math.min(history.length, cursor + 1);
+      input.value = cursor === history.length ? "" : history[cursor];
+      input.setSelectionRange(input.value.length, input.value.length);
+      return;
+    }
+    if (event.key === "l" && event.ctrlKey) {
+      event.preventDefault();
+      out?.replaceChildren();
+      return;
+    }
+    if (event.key === "Escape") {
+      event.preventDefault();
+      if (input.value) {
+        input.value = "";
+        cursor = history.length;
+        return;
+      }
+      input.blur();
+    }
+  });
+
+  input?.addEventListener("focus", () => setFocused(true));
+  input?.addEventListener("blur", () => setFocused(false));
+
+  /* Paste like a terminal: one line, whitespace folded, a link reduced to its
+     path so `open`/`cd` can take what the browser copied. */
+  input?.addEventListener("paste", (event) => {
+    const text = event.clipboardData?.getData("text/plain");
+    if (!input || text === undefined || text === null) return;
+    event.preventDefault();
+    const line = asQuery(text.replace(/\s+/g, " ").trim());
+    const start = input.selectionStart ?? input.value.length;
+    const end = input.selectionEnd ?? start;
+    input.setRangeText(line, start, end, "end");
+  });
+
+  /* TuiChrome forwards ":" here; it owns the NORMAL-mode key map. */
+  document.addEventListener("tui-cli-focus", focusPrompt);
+
+  cli?.addEventListener("click", (event) => {
+    // Clicks inside the buffer would otherwise be swallowed by TuiChrome.
+    if ((event.target as HTMLElement)?.closest("input")) return;
+    focusPrompt();
+  });
+
+  /* ------------------------------------------------------------- lifecycle */
+
+  let booted = false;
+
+  /* The minimal look hides the page body, so the transcript stands in for it:
+     the page this tab loaded is printed once, on entry. */
+  function boot() {
+    if (!isTui() || booted) return;
+    booted = true;
+    showCurrentPage();
+    scrollOutput();
+  }
+
+  document.addEventListener("ui-change", () => {
+    if (isTui()) {
+      boot();
+      return;
+    }
+    closeReader(false);
+    out?.replaceChildren();
+    view = null;
+    booted = false;
+  });
+
+  // The inline head script sets data-ui before this module runs.
+  if (isTui()) boot();
+</script>

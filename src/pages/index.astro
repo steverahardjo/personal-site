@@ -1,5 +1,6 @@
 ---
 import BaseLayout from "../layouts/BaseLayout.astro";
+import { profile } from "../lib/site";
 ---
 
 <BaseLayout
@@ -12,8 +13,7 @@ import BaseLayout from "../layouts/BaseLayout.astro";
       Steve Jevon<br />Rahardjo.
     </h1>
     <p class="mt-6 max-w-[58ch] text-sm md:text-base leading-relaxed text-[var(--muted-foreground)]">
-      CS graduate in Data Science from Monash University. Building backend systems,
-      AI tools, and data pipelines with Python, Go, and TypeScript.
+      {profile.blurb}
     </p>
   </section>
 
@@ -21,25 +21,25 @@ import BaseLayout from "../layouts/BaseLayout.astro";
     <dl class="grid grid-cols-2 lg:grid-cols-4 gap-x-8 gap-y-8 border-t border-[var(--border)] pt-6">
       <div>
         <dt class="font-mono text-[11px] tracking-wider text-[var(--muted-foreground)] uppercase">Role</dt>
-        <dd class="m-0 mt-2 text-sm font-medium text-[var(--text)]">Backend Engineer / Data</dd>
+        <dd class="m-0 mt-2 text-sm font-medium text-[var(--text)]">{profile.role}</dd>
       </div>
       <div>
         <dt class="font-mono text-[11px] tracking-wider text-[var(--muted-foreground)] uppercase">Location</dt>
-        <dd class="m-0 mt-2 text-sm font-medium text-[var(--text)]">Indonesia</dd>
+        <dd class="m-0 mt-2 text-sm font-medium text-[var(--text)]">{profile.location}</dd>
       </div>
       <div>
         <dt class="font-mono text-[11px] tracking-wider text-[var(--muted-foreground)] uppercase">Education</dt>
-        <dd class="m-0 mt-2 text-sm font-medium text-[var(--text)]">B.CompSci, Monash</dd>
+        <dd class="m-0 mt-2 text-sm font-medium text-[var(--text)]">{profile.education}</dd>
       </div>
       <div>
         <dt class="font-mono text-[11px] tracking-wider text-[var(--muted-foreground)] uppercase">Focus</dt>
-        <dd class="m-0 mt-2 text-sm font-medium text-[var(--text)]">Backend &amp; AI Systems</dd>
+        <dd class="m-0 mt-2 text-sm font-medium text-[var(--text)]">{profile.focus}</dd>
       </div>
     </dl>
   </section>
 
   <section>
     <p class="text-xs text-[var(--muted-foreground)] m-0 border-l-2 border-[var(--accent)] pl-3" id="joke"></p>
-    <p class="font-mono text-xs text-[var(--muted-foreground)] m-0 mt-2">status: <span class="text-[var(--accent)] font-semibold">sleep deprived</span></p>
+    <p class="font-mono text-xs text-[var(--muted-foreground)] m-0 mt-2">status: <span class="text-[var(--accent)] font-semibold">{profile.status}</span></p>
   </section>
 </BaseLayout>
