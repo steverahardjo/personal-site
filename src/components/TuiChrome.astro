@@ -219,8 +219,10 @@ const { path } = Astro.props;
   function showOverlay(name: Exclude<OverlayName, null>) {
     const el = name === "help" ? helpOverlay : filterOverlay;
     if (!el) return;
-    restoreFocus = document.activeElement as HTMLElement | null;
+    // Read the element before closeOverlay() consumes the saved reference.
+    const previous = document.activeElement as HTMLElement | null;
     closeOverlay(false);
+    restoreFocus = previous;
     openOverlayName = name;
     el.dataset.open = "true";
     setModeLabel(name === "help" ? "HELP" : "FILTER");
@@ -236,6 +238,7 @@ const { path } = Astro.props;
       restoreFocus.focus({ preventScroll: true });
       restoreFocus = null;
     }
+    syncStatus();
   }
 
   function openHelp() {
