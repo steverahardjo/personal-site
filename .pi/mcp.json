@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "palletism": {
+      "url": "https://palletism.art/mcp",
+      "headers": {
+        "Authorization": "Bearer ${PALLETISM_KEY}"
+      },
+      "description": "Read-only taste packs for art direction: palette, prompt recipe and reference images for a consistent illustration style."
+    }
+  }
+}
