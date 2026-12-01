@@ -1,0 +1,43 @@
+---
+/**
+ * A project page, rendered from `src/data/site.json`.
+ *
+ * Every project with a `summary` gets a route here; there is no per-project
+ * page file to keep in sync with the list.
+ */
+import BaseLayout from "../../layouts/BaseLayout.astro";
+import ProjectOverlay from "../../components/ProjectOverlay.astro";
+import { projectPages } from "../../lib/site";
+import type { ProjectEntry } from "../../lib/site";
+
+export function getStaticPaths() {
+  return projectPages.map((project) => ({
+    params: { slug: project.slug },
+    props: { project },
+  }));
+}
+
+interface Props {
+  project: ProjectEntry;
+}
+
+const { project } = Astro.props;
+const description = project.seoDescription ?? project.desc;
+---
+
+<BaseLayout
+  title={`${project.title} | Steve Jevon Rahardjo`}
+  description={description}
+  page="projects"
+>
+  <ProjectOverlay
+    title={project.title}
+    tagline={project.tagline ?? project.desc}
+    summary={project.summary ?? project.desc}
+    tags={project.tags}
+    features={project.features}
+    workflow={project.workflow}
+    stack={project.stack}
+    github={project.github}
+  />
+</BaseLayout>

@@ -1,0 +1,235 @@
+{
+  "profile": {
+    "name": "Steve Jevon Rahardjo",
+    "user": "steve",
+    "host": "sjrah",
+    "role": "Backend Engineer / Data",
+    "location": "Indonesia",
+    "timeZone": "Asia/Jakarta",
+    "timeZoneLabel": "WIB (UTC+7)",
+    "education": "B.CompSci (Data Science), Monash University Malaysia",
+    "focus": "Backend & AI Systems",
+    "status": "sleep deprived",
+    "blurb": "CS graduate in Data Science from Monash University. Building backend systems, AI tools, and data pipelines with Python, Go, and TypeScript.",
+    "goal": "Ship scalable products with clean engineering.",
+    "email": "steve.jevon.r@gmail.com",
+    "github": "https://github.com/steverahardjo",
+    "linkedin": "https://linkedin.com/in/steve-jevon-rahardjo",
+    "resume": "/resume.pdf"
+  },
+  "nav": [
+    { "id": "home", "href": "/", "label": "Home" },
+    { "id": "about", "href": "/about/", "label": "About" },
+    { "id": "projects", "href": "/projects/", "label": "Projects" },
+    { "id": "writing", "href": "/writing/", "label": "Writing" }
+  ],
+  "stack": [
+    {
+      "id": "languages",
+      "label": "Languages",
+      "summary": "Core languages",
+      "items": ["Python", "Java", "Go", "SQL", "R", "TypeScript"]
+    },
+    {
+      "id": "aiml",
+      "label": "AI/ML",
+      "summary": "ML & retrieval",
+      "items": ["LLMs", "RAG", "Google ADK", "Hugging Face", "Scikit-Learn", "XGBoost"]
+    },
+    {
+      "id": "data-tools",
+      "label": "Data Tools",
+      "summary": "Streaming & analytics",
+      "items": ["PySpark", "Kafka", "MongoDB", "QdrantDB", "Pandas", "Matplotlib"]
+    },
+    {
+      "id": "dev-tools",
+      "label": "Dev Tools",
+      "summary": "Build & delivery",
+      "items": ["Git", "Docker", "GitHub Actions", "Flask", "BeautifulSoup"]
+    }
+  ],
+  "projects": [
+    {
+      "slug": "patent-analyzer",
+      "title": "Patent Analyzer",
+      "tagline": "AI patent document analysis with large language models and hybrid search",
+      "desc": "Full-stack patent analysis platform using TRIZ40, LLM classification, RAG chatbot with Qdrant and Cohere reranking.",
+      "seoDescription": "AI-Powered Patent Document Analysis System using LLMs and RAG.",
+      "tags": ["Python", "Django", "QdrantDB", "RAG", "Cohere", "React", "Docker"],
+      "href": "/projects/patent-analyzer/",
+      "github": "https://github.com/reneeyst23/patent-analyser-fyp",
+      "aliases": ["patent", "patents", "triz", "patent analyzer"],
+      "summary": "EcoPatent Analyzer is a patent analysis platform. It scrapes patent data from the USPTO website. It classifies inventions with the 40 TRIZ principles. A chatbot answers questions with hybrid search in a Qdrant vector database. The system reranks the results with Cohere. It stores patent data in Azure Cosmos DB and Azure Blob Storage.",
+      "features": [
+        "The system scrapes the full patent text from the USPTO website.",
+        "It classifies the patent with the 40 TRIZ principles.",
+        "It runs a chatbot with hybrid dense and sparse search.",
+        "It reranks the search results with Cohere.",
+        "It generates a PDF report of the analysis.",
+        "It stores patent data in Azure Cosmos DB and Azure Blob Storage."
+      ],
+      "workflow": [
+        "Upload a patent PDF.",
+        "Let the system scrape the full patent text.",
+        "Let the system classify the patent with TRIZ.",
+        "Ask a question in the chatbot.",
+        "Read the answer and the PDF report."
+      ],
+      "stack": [
+        "Backend: Python 3.13, Django 6, Django REST Framework",
+        "Frontend: React 18, TypeScript, Vite, Tailwind CSS",
+        "Models: OpenAI GPT-4o, TogetherAI DeepSeek",
+        "Vector store: Qdrant Cloud",
+        "Reranker: Cohere rerank-english-v3.0",
+        "Storage: Azure Cosmos DB, Azure Blob Storage",
+        "Scraping: Selenium, BeautifulSoup"
+      ]
+    },
+    {
+      "slug": "gitaegis",
+      "title": "GitAegis",
+      "tagline": "A Go CLI security engine for secret detection",
+      "desc": "Go CLI security engine detecting secrets via Shannon entropy and Tree-sitter AST parsing. CI/CD ready.",
+      "seoDescription": "Go CLI security engine detecting secrets via Shannon entropy and tree-sitter parsing.",
+      "tags": ["Go", "Cobra", "Tree-sitter", "Security", "CLI"],
+      "href": "/projects/gitaegis/",
+      "github": "https://github.com/steverahardjo/gitaegis",
+      "aliases": ["aegis", "git aegis", "secrets", "security"],
+      "summary": "GitAegis is a Go command line tool. It scans source code for API keys, tokens, and sensitive data. It uses Shannon entropy analysis and regular expressions. It parses code with tree-sitter for higher accuracy. The tool runs before a commit to prevent secret leaks. It writes the results to a JSON file.",
+      "features": [
+        "It uses Shannon entropy analysis to find high-entropy strings.",
+        "It matches known secrets with regular expressions.",
+        "It parses source code with tree-sitter.",
+        "It scans files in parallel with Go goroutines.",
+        "It runs before a commit through a Git pre-hook.",
+        "It writes the scan results to a JSON log."
+      ],
+      "workflow": [
+        "Install GitAegis from the release binary.",
+        "Run `gitaegis scan .` to scan the current folder.",
+        "Read the findings that the tool prints.",
+        "Run `gitaegis ignore` to update the .gitignore file.",
+        "Run `gitaegis init --prehook` to add a pre-commit check."
+      ],
+      "stack": [
+        "Language: Go",
+        "CLI: Cobra",
+        "Parsing: tree-sitter",
+        "Shell: Bash, Git hooks"
+      ]
+    },
+    {
+      "slug": "expense-tracker",
+      "title": "Deneb",
+      "tagline": "A multi-agent AI backend behind a Telegram bot",
+      "desc": "Full-stack personal finance tracker with Google ADK multi-agent backend, Telegram bot, and Tauri/Svelte mobile app.",
+      "seoDescription": "Full-stack personal finance tracker — Multi-agent ADK backend + Telegram bot",
+      "tags": ["Google ADK", "Python", "aiogram", "MongoDB", "Telegram Bot", "Matplotlib"],
+      "href": "/projects/expense-tracker/",
+      "github": "https://github.com/steverahardjo/adk_exp_tracker",
+      "aliases": ["deneb", "expense", "expense tracker", "finance", "money"],
+      "summary": "Deneb is a full-stack personal finance tracker. A Telegram bot receives the input. The bot reads text, photos, PDFs, and voice notes. A root agent routes each request to a specialist agent. The agents save and search expenses in MongoDB. The visualizer agent generates charts with Matplotlib.",
+      "features": [
+        "The root agent routes each request to a specialist agent.",
+        "The saver agent stores expenses in MongoDB.",
+        "The retriever agent searches expenses with filters.",
+        "The visualizer agent generates charts with Matplotlib.",
+        "The bank agent reconciles expenses with bank statements.",
+        "A YOLO model crops receipt photos for text recognition."
+      ],
+      "workflow": [
+        "Send a message or a file to the Telegram bot.",
+        "Let the root agent route the request.",
+        "Read the expense that the saver agent recorded.",
+        "Ask the bot to show or search your expenses.",
+        "Ask the bot to generate a chart."
+      ],
+      "stack": [
+        "Backend: Python 3.13, Google ADK, aiogram",
+        "Database: MongoDB, Beanie, Motor",
+        "Models: Gemini 2.5 Flash, Gemini 3 Flash Preview",
+        "Visualization: Matplotlib, Pandas",
+        "OCR: YOLO, ONNX Runtime",
+        "Observability: AgentOps"
+      ]
+    },
+    {
+      "slug": "iot-pipeline",
+      "title": "Big Data IoT Pipeline",
+      "tagline": "Real-time IoT data processing with Kafka and PySpark",
+      "desc": "Real-time data ingestion with Kafka and PySpark. Custom UDFs for anomaly detection on IoT streams.",
+      "seoDescription": "Real-time data ingestion with Kafka and PySpark for IoT sensor streams.",
+      "tags": ["PySpark", "Kafka", "MongoDB", "Matplotlib"],
+      "href": "/projects/iot-pipeline/",
+      "github": "https://github.com/steverahardjo/AWAS_traffic_detector",
+      "aliases": ["iot", "iot pipeline", "big data", "pipeline", "kafka", "spark"],
+      "summary": "The pipeline reads IoT sensor data in real time. Kafka carries the sensor streams. PySpark processes the streams with custom user-defined functions (UDFs). The UDFs detect anomalies in the data. MongoDB stores the processed data. Matplotlib shows the results in charts.",
+      "features": [
+        "Kafka streams the raw sensor data.",
+        "PySpark processes the stream with custom user-defined functions.",
+        "The functions detect anomalies in temperature, humidity, and pressure.",
+        "Window functions compute rolling statistics.",
+        "MongoDB stores the processed data.",
+        "Matplotlib updates the charts when new data arrives."
+      ],
+      "workflow": [
+        "Start the sensor simulator to publish data to Kafka.",
+        "Let PySpark read the raw stream.",
+        "Let the functions detect anomalies.",
+        "Let the pipeline write the data to MongoDB.",
+        "Watch the charts update in real time."
+      ],
+      "stack": [
+        "Streaming: Apache Kafka",
+        "Processing: PySpark, Spark Structured Streaming",
+        "Storage: MongoDB",
+        "Visualization: Matplotlib"
+      ]
+    },
+    {
+      "slug": "skilltune",
+      "title": "Skilltune",
+      "tagline": "Agentic resume tailoring through a Chrome extension",
+      "desc": "Browser extension powered by a Langchain-based agentic system that tailors your resume to a job posting.",
+      "seoDescription": "A Chrome extension that tailors resumes to job postings with LangChain agents.",
+      "tags": ["Chrome Extension", "LangChain", "Typst", "React", "DeepSeek"],
+      "href": "/projects/skilltune/",
+      "github": "https://github.com/steverahardjo/resume_adjuster",
+      "aliases": ["skill tune", "skill", "resume", "extension"],
+      "summary": "Skilltune is a Chrome extension. It reads job postings in the browser. It captures the page text and the user resume. AI agents analyze the job posting. They extract the job title, skills, and requirements. They generate a tailored resume in Typst format.",
+      "features": [
+        "It captures the job posting text in the browser.",
+        "It extracts the job title, skills, and requirements.",
+        "It scores the resume against the job posting.",
+        "It generates a tailored resume in Typst format.",
+        "It compiles the resume to a PDF file.",
+        "It logs each application to a CSV file."
+      ],
+      "workflow": [
+        "Enter your resume path in the onboarding screen.",
+        "Open a job posting page in the browser.",
+        "Click Scan to capture the page.",
+        "Click Analyze to extract the job details.",
+        "Click Write to generate the tailored resume.",
+        "Download the compiled PDF."
+      ],
+      "stack": [
+        "Extension: React, Chrome MV3, TypeScript",
+        "Backend: Python, FastAPI, LangChain",
+        "Model: DeepSeek",
+        "Scoring: scikit-learn, TF-IDF",
+        "Resume format: Typst"
+      ]
+    },
+    {
+      "slug": "dsh-usage",
+      "title": "DSH-Usage",
+      "tagline": "Token usage insights for the Deepseek Harness",
+      "desc": "Deepseek Harness compatible plugin that gives a detailed overview of agent token usage inside the harness. Published on npm.",
+      "tags": ["TypeScript", "Node"],
+      "href": null,
+      "aliases": ["dsh", "dsh usage", "deepseek", "usage", "npm", "plugin"]
+    }
+  ]
+}
