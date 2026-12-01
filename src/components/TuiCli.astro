@@ -6,7 +6,7 @@
  * nav tabs, footer, or status line. Everything else is a command away, so the
  * shell is the only control surface:
  *
- *   help · ls · cd <page> · open <n|name> · whoami · date · contact
+ *   help · ls · cd <page> · open <n|name|projects n> · whoami · date · contact
  *   projects · writing · stack · theme · chrome · keys · clear · exit
  *
  * Old `my ...` spellings still resolve (my profile, my projects, my open deneb).
@@ -460,7 +460,7 @@ const payload = JSON.stringify({ profile, stack, projects, posts }).replace(/</g
     print("~/projects", "accent");
     printEntries(view);
     print("");
-    print('open <n|name> reads one — e.g. "open deneb"', "dim");
+    print('open <n|name> reads one · "open projects <n>" works from anywhere', "dim");
   }
 
   function writingView() {
@@ -997,6 +997,62 @@ const payload = JSON.stringify({ profile, stack, projects, posts }).replace(/</g
     void openReader(url.pathname, label);
   }
 
+  /**
+   * `open projects 3` / `open writing 2` / `open projects`.
+   *
+   * The number is scoped to the list, so it means the same thing from any
+   * view: item 03 of the projects list is Deneb whether `ls` last printed the
+   * projects list, the writing list, or a page. Returns true when it handled
+   * the words, false when they are not a list name at all.
+   */
+  function openList(words: string[]): boolean {
+    if (!words.length) return false;
+    const label = norm(words[0]);
+    const scope =
+      label === "projects" || label === "project" || label === "work"
+        ? {
+            page: "projects",
+            rows: (data.projects ?? []).map<ViewEntry>((project) => ({
+              label: project.title,
+              detail: project.tags.join(" · "),
+              href: project.href,
+            })),
+          }
+        : label === "writing" || label === "blog" || label === "posts" || label === "post"
+          ? {
+              page: "writing",
+              rows: (data.posts ?? []).map<ViewEntry>((post) => ({
+                label: post.title,
+                detail: post.date,
+                href: post.href,
+              })),
+            }
+          : null;
+    if (!scope) return false;
+
+    if (words.length === 1) {
+      showPage(scope.page);
+      return true;
+    }
+
+    const rest = words.slice(1).join(" ");
+    const numbered = /^\d+$/.test(rest);
+    const entry = numbered
+      ? scope.rows[Number(rest) - 1]
+      : scope.rows.find((row) => norm(row.label) === norm(rest));
+    if (!entry) {
+      print(
+        numbered
+          ? `no item ${rest} — ${scope.page} has ${scope.rows.length}`
+          : `no match for "${rest}" — ${scope.page} lists them, numbered`,
+        "error",
+      );
+      return true;
+    }
+    openTarget(entry);
+    return true;
+  }
+
   /* ----------------------------------------------------------- commands */
 
   interface Command {
@@ -1022,7 +1078,7 @@ const payload = JSON.stringify({ profile, stack, projects, posts }).replace(/</g
           [
             "keys    tab completes · ↑/↓ history · ctrl+l clears · esc clears the line",
             "pages   cd projects · cd about · cd .. goes back",
-            "docs    open <n|name|url> reads a project or post here, as a man page",
+            "docs    open <n|name|url> reads a project or post here · open projects 3",
             "copy    select a line with the mouse, or copy <n|name> to the clipboard",
             "reader  j/k scroll · ctrl+d/u half page · g/G ends · q or esc closes",
           ],
@@ -1114,10 +1170,11 @@ const payload = JSON.stringify({ profile, stack, projects, posts }).replace(/</g
       run: (args) => {
         const query = asQuery(args.join(" "));
         if (!query) {
-          print("usage: open <n|name|url>", "error");
-          print("try: ls · open 2 · open deneb · open . · open https://…", "dim");
+          print("usage: open <n|name|url> · open projects <n>", "error");
+          print('try: ls · open 2 · open deneb · open projects 3 · open https://…', "dim");
           return;
         }
+        if (openList(args)) return;
         if (query === "." || query === "./") {
           const entry = documentEntry() ?? { label: currentPageLabel(), href: location.pathname };
           openTarget(entry);
@@ -1377,6 +1434,8 @@ const payload = JSON.stringify({ profile, stack, projects, posts }).replace(/</g
     }
     const paths = [
       ...PAGES.map((page) => `cd ${page.label}`),
+      "open projects",
+      "open writing",
       ...(data.projects ?? []).map((entry) => `open ${entry.title}`),
       ...(data.posts ?? []).map((entry) => `open ${entry.title}`),
     ];
