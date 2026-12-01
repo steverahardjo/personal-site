@@ -13,7 +13,9 @@
  * Output is plain text lines: the mouse is off in this look.
  *
  * `open` on a page reads it as a man page: upper-cased headings, one dashed
- * rule between sections, no editor furniture.
+ * rule between sections, no editor furniture. A project reads straight from
+ * `src/data/site.json` — the same file the pages are built from — so its
+ * skills, features, steps, and stack print one dashed row each.
  */
 
 import { getCollection } from "astro:content";
@@ -106,10 +108,16 @@ const payload = JSON.stringify({ profile, stack, projects, posts }).replace(/</g
   interface ProjectRecord {
     slug: string;
     title: string;
+    tagline?: string;
     desc: string;
     tags: string[];
     href: string | null;
+    github?: string;
     aliases?: string[];
+    summary?: string;
+    features?: string[];
+    workflow?: string[];
+    stack?: string[];
   }
 
   interface PostRecord {
@@ -617,6 +625,19 @@ const payload = JSON.stringify({ profile, stack, projects, posts }).replace(/</g
     function block(el: Element) {
       if (SKIP_TAGS.has(el.tagName) || el.hasAttribute("aria-hidden")) return;
       const text = () => squash(el.textContent ?? "");
+
+      // A tag row is one skill per row, dashed — never a run-on line.
+      if (el.classList.contains("man-tags")) {
+        const tags = Array.from(el.querySelectorAll("span, li"))
+          .map((tag) => squash(tag.textContent ?? ""))
+          .filter(Boolean);
+        if (tags.length) {
+          add();
+          tags.forEach((tag) => add(`  - ${tag}`));
+          add();
+        }
+        return;
+      }
       switch (el.tagName) {
         case "H1":
         case "H2":
@@ -725,6 +746,72 @@ const payload = JSON.stringify({ profile, stack, projects, posts }).replace(/</g
     return lines;
   }
 
+  /** The project behind a site path, so the reader can skip the fetch. */
+  function projectForPath(path: string): ProjectRecord | null {
+    let pathname: string;
+    try {
+      pathname = new URL(path, location.href).pathname;
+    } catch {
+      return null;
+    }
+    return (
+      (data.projects ?? []).find(
+        (project) =>
+          project.href && new URL(project.href, location.href).pathname === pathname,
+      ) ?? null
+    );
+  }
+
+  /**
+   * A project's man page, built from the JSON payload: skills, features, steps,
+   * and stack layers each get their own dashed row, with a rule between
+   * sections. Nothing is fetched, so it reads the same while offline.
+   */
+  function projectDocLines(project: ProjectRecord): DocLine[] {
+    const rows: DocLine[] = [];
+    let written = false;
+
+    const heading = (label: string) => {
+      if (written) {
+        rows.push({ text: "" });
+        rows.push({ text: RULE, kind: "rule" });
+      }
+      rows.push({ text: label.toUpperCase(), kind: "title" });
+      written = true;
+    };
+    const dashed = (values: string[]) =>
+      values.forEach((value) => rows.push({ text: `  - ${value}` }));
+
+    heading("NAME");
+    const title = project.tagline ? `${project.title} - ${project.tagline}` : project.title;
+    rows.push({ text: `  ${title}` });
+    if (project.summary) {
+      rows.push({ text: "" });
+      rows.push({ text: `  ${project.summary}` });
+    }
+    if (project.tags.length) {
+      heading("TAGS");
+      dashed(project.tags);
+    }
+    if (project.features?.length) {
+      heading("FEATURES");
+      dashed(project.features);
+    }
+    if (project.workflow?.length) {
+      heading("USAGE");
+      dashed(project.workflow);
+    }
+    if (project.stack?.length) {
+      heading("STACK");
+      dashed(project.stack);
+    }
+    if (project.github) {
+      heading("SOURCE");
+      rows.push({ text: `  ${rawHref(project.github)}` });
+    }
+    return rows;
+  }
+
   function setReaderInfo(text: string) {
     if (readerInfo) readerInfo.textContent = text;
   }
@@ -782,16 +869,21 @@ const payload = JSON.stringify({ profile, stack, projects, posts }).replace(/</g
     readerPage?.focus({ preventScroll: true });
 
     let lines: DocLine[];
-    try {
-      lines = await loadDoc(href);
-    } catch (error) {
-      lines = [
-        { text: "COULD NOT READ THIS PAGE", kind: "title" },
-        { text: RULE, kind: "rule" },
-        { text: `  ${error instanceof Error ? error.message : String(error)}` },
-        { text: "" },
-        { text: "this one only exists in the default look — run exit" },
-      ];
+    const project = projectForPath(href);
+    if (project) {
+      lines = projectDocLines(project);
+    } else {
+      try {
+        lines = await loadDoc(href);
+      } catch (error) {
+        lines = [
+          { text: "COULD NOT READ THIS PAGE", kind: "title" },
+          { text: RULE, kind: "rule" },
+          { text: `  ${error instanceof Error ? error.message : String(error)}` },
+          { text: "" },
+          { text: "this one only exists in the default look — run exit" },
+        ];
+      }
     }
     if (!isReaderOpen()) return; // closed while the fetch was in flight
     renderReader(lines);
