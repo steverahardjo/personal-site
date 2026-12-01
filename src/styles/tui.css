@@ -632,7 +632,40 @@ body:has(.tui-reader[data-open="true"]) {
 
 [data-ui="tui"] .tui-reader-hint {
   flex: 0 0 auto;
+  margin: 0;
+  padding: 0.05rem 0.35rem;
+  border: 0;
+  background: transparent;
   color: var(--muted-foreground);
+  font: inherit;
+  font-size: inherit;
+  cursor: pointer;
+}
+
+[data-ui="tui"] .tui-reader-hint:hover,
+[data-ui="tui"] .tui-reader-hint:focus-visible {
+  background: var(--tui-inverse);
+  color: var(--tui-inverse-fg);
+  outline: none;
+}
+
+/* touch has no q key: the hint says what the finger can do */
+[data-ui="tui"] .tui-reader-hint-tap {
+  display: none;
+}
+
+@media (pointer: coarse) {
+  [data-ui="tui"] .tui-reader-hint-keys {
+    display: none;
+  }
+
+  [data-ui="tui"] .tui-reader-hint-tap {
+    display: inline;
+  }
+
+  [data-ui="tui"] .tui-reader-keys {
+    display: none;
+  }
 }
 
 [data-ui="tui"] .tui-reader-page {

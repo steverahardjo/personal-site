@@ -86,7 +86,10 @@ const payload = JSON.stringify({ profile, stack, projects, posts }).replace(/</g
 >
   <div class="tui-reader-bar">
     <span class="tui-reader-file" data-reader-file>document</span>
-    <span class="tui-reader-hint">q closes</span>
+    <button type="button" class="tui-reader-hint" data-reader-close>
+      <span class="tui-reader-hint-keys">q / esc closes</span>
+      <span class="tui-reader-hint-tap">tap to close</span>
+    </button>
   </div>
   <div class="tui-reader-page" data-reader-page tabindex="0">
     <div data-reader-lines></div>
@@ -857,6 +860,14 @@ const payload = JSON.stringify({ profile, stack, projects, posts }).replace(/</g
     event.preventDefault();
     event.stopPropagation();
   }
+
+  /* No keyboard on a phone: the bar, the status strip and the hint itself are
+     close targets, so a tap always gets out. */
+  reader?.addEventListener("click", (event) => {
+    const target = event.target as HTMLElement | null;
+    if (target?.closest("[data-reader-page]")) return;
+    closeReader();
+  });
 
   readerPage?.addEventListener("scroll", updateReaderInfo, { passive: true });
   window.addEventListener("resize", updateReaderInfo);
