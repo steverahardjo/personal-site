@@ -561,7 +561,9 @@
   background: transparent;
   color: var(--text);
   font: inherit;
-  font-size: 0.75rem;
+  /* the typed command stays on the same 14px scale as the prompt and the
+     transcript; the old 0.75rem override made typing look like a footnote */
+  font-size: inherit;
   caret-color: var(--accent);
 }
 
