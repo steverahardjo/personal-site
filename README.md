@@ -83,11 +83,26 @@ The prompt at the bottom is a real shell. `help` lists the commands:
 ls                     links on this page, numbered
 cd <page>              home · about · projects · writing · resume (cd .. goes back)
 open <n|name>          follow a link number, a project, or a post
+open projects <n>      read project n from anywhere; same for open writing <n>
 whoami · date · contact
 projects · writing · stack
 theme · chrome · keys · clear · exit
 ```
 
-`src/lib/site.ts` holds the profile, stack, project and nav data the pages and
-the shell both read. `src/components/ManPage.astro` adds the man-page frame;
-its content comes from `data-man-label` attributes on the page body.
+Reading a project prints its man page from the JSON below — no fetch — with
+one dashed row per skill, feature, step, and stack layer.
+
+## Content
+
+`src/data/site.json` is the single source of truth: profile, nav, stack, and
+every project (list copy plus its full man page — summary, features, workflow,
+stack, GitHub link). Both looks read it:
+
+- pages import it through `src/lib/site.ts`, which only adds types;
+- `src/pages/projects/[slug].astro` builds one route per project that has a
+  `summary`, so adding a project is a JSON edit, not a new page file;
+- the terminal look serialises the same object to the client, so `projects`,
+  `open deneb`, and `open projects 3` answer from identical data.
+
+`src/components/ManPage.astro` adds the man-page frame; its content comes from
+`data-man-label` attributes on the page body.
