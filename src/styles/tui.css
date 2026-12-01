@@ -1208,6 +1208,39 @@ body:has(.tui-reader[data-open="true"]) {
     max-height: 10rem;
   }
 
+  /* `steve sjrah @ ~/blog/some-long-slug $` is wider than a phone, which used
+     to push the input to zero width and make the prompt unusable. Drop the
+     user@host half (the transcript already prints where you are) and let the
+     path ellipsis instead of fighting the input for the row. */
+  [data-ui="tui"] .tui-cli-form {
+    flex-wrap: wrap;
+    row-gap: 0.15rem;
+  }
+
+  [data-ui="tui"] .tui-cli-user,
+  [data-ui="tui"] .tui-cli-host,
+  [data-ui="tui"] .tui-cli-sep {
+    display: none;
+  }
+
+  [data-ui="tui"] .tui-cli-prompt {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  [data-ui="tui"] .tui-cli-path {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  [data-ui="tui"] .tui-cli-input {
+    flex: 1 1 8ch;
+    min-width: 8ch;
+  }
+
   [data-ui="tui"] .man-page .man-section[data-man-label] > :not(h2),
   [data-ui="tui"] .man-page .prose-custom > * {
     padding-inline-start: 2ch;
